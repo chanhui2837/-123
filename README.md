@@ -3,6 +3,8 @@
 1982년 국산 보드게임 **부루마불**의 규칙 구조(40칸 세계 일주 보드, 황금열쇠, 무인도, 우주여행, 사회복지기금, 별장·빌딩·호텔)를 따른 **실시간 멀티플레이 웹 보드게임**입니다.
 원작의 이름·로고·일러스트·음원은 쓰지 않았고, 그래픽(말 30종, 칸 아이콘, 보드)과 효과음·배경음악은 모두 직접 SVG/Web Audio로 만들었습니다.
 
+🎮 **플레이: https://world-marble-online.onrender.com**
+
 - **Frontend**: React 19 + TypeScript + Vite + Tailwind CSS + Framer Motion (CSS 3D로 2.5D 보드)
 - **Backend**: Node.js + Express 5 + Socket.IO (서버 권한 방식)
 - **DB**: MongoDB (Atlas), 공식 드라이버
