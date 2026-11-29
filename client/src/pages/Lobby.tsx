@@ -98,15 +98,6 @@ export default function Lobby() {
     }
   }
 
-  async function withFriends() {
-    try {
-      await emit('party:create', { name: `${me!.nickname}님의 파티`, isPublic: false, maxPlayers: 4, maxRounds: 20 });
-      go({ name: 'party' });
-    } catch (e: any) {
-      toast({ kind: 'error', text: e.message });
-    }
-  }
-
   async function addFriend() {
     if (!friendName.trim()) return;
     try {
@@ -197,9 +188,8 @@ export default function Lobby() {
         <div className="grid gap-5 lg:grid-cols-[1fr_300px]">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <MenuButton big icon="⚡" title={busy ? '매칭 중…' : '빠른 게임 시작'} desc="대기 중인 공개 파티에 바로 참가하거나 새 파티를 엽니다" accent="#f59e0b" onClick={quick} />
-            <MenuButton icon="🤖" title="봇과 플레이" desc="초급·중급·고급 AI와 대결" accent="#8b5cf6" onClick={() => setModal('bot')} />
-            <MenuButton icon="👫" title="친구와 함께" desc="비공개 파티를 만들고 친구 초대" accent="#ec4899" onClick={withFriends} />
-            <MenuButton icon="🏠" title="파티 만들기" desc="이름·공개 여부·비밀번호·인원 설정" accent="#3b82f6" onClick={() => setModal('create')} />
+            <MenuButton icon="🏠" title="파티 만들기" desc="친구 초대·비밀번호·인원 설정" accent="#3b82f6" onClick={() => setModal('create')} />
+            <MenuButton big icon="🤖" title="봇과 플레이" desc="초급·중급·고급 AI와 대결" accent="#8b5cf6" onClick={() => setModal('bot')} />
             <MenuButton icon="🔑" title="파티 참가하기" desc="초대 코드 입력 / 공개 파티 목록" accent="#06b6d4" onClick={() => setModal('join')} />
             <MenuButton icon="▶️" title="이어서 플레이" desc={games?.length ? `진행 중 ${games.length}개` : '진행 중인 게임 없음'} accent="#10b981" onClick={() => setModal('resume')} />
             <MenuButton icon="🎨" title="나만의 말" desc="직접 그린 말로 플레이" accent="#f43f5e" onClick={() => go({ name: 'editor' })} />
