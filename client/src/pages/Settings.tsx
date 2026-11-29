@@ -1,0 +1,82 @@
+import { useEffect, useRef, useState } from 'react';
+import { api, type Me, type UserSettings } from '../api';
+import { useApp } from '../store';
+import { PageShell, Toggle, useToast } from '../components/ui';
+import { sound } from '../sound';
+
+export function SettingsForm({ compact }: { compact?: boolean }) {
+  const { me, setMe } = useApp();
+  const toast = useToast();
+  const [s, setS] = useState<UserSettings>(me!.settings);
+  const timer = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    sound.apply(s);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      api<{ user: Me }>('/api/me', { method: 'PATCH', body: { settings: s } })
+        .then((r) => setMe(r.user))
+        .catch((e) => toast({ kind: 'error', text: `설정 저장 실패: ${e.message}` }));
+    }, 500);
+    return () => window.clearTimeout(timer.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s]);
+
+  const slider = (key: 'master' | 'sfx' | 'bgm', label: string, disabled?: boolean) => (
+    <div className={disabled ? 'opacity-40' : ''}>
+      <div className="mb-1 flex justify-between text-sm">
+        <span className="font-medium">{label}</span>
+        <span className="text-white/50">{Math.round(s[key] * 100)}%</span>
+      </div>
+      <input
+        type="range"
+        min={0}
+        max={1}
+        step={0.05}
+        value={s[key]}
+        disabled={disabled}
+        onChange={(e) => setS({ ...s, [key]: Number(e.target.value) })}
+        onPointerUp={() => key !== 'bgm' && sound.play('coin')}
+        className="w-full"
+      />
+    </div>
+  );
+
+  return (
+    <div className={compact ? 'space-y-4' : 'grid gap-5 md:grid-cols-2'}>
+      <div className="panel space-y-4 p-5">
+        <div className="font-display text-xl text-gold-300">🔊 사운드</div>
+        {slider('master', '전체 음량')}
+        <Toggle label="효과음" value={s.sfxOn} onChange={(v) => setS({ ...s, sfxOn: v })} />
+        {slider('sfx', '효과음 음량', !s.sfxOn)}
+        <Toggle label="배경음악" value={s.bgmOn} onChange={(v) => setS({ ...s, bgmOn: v })} />
+        {slider('bgm', '배경음악 음량', !s.bgmOn)}
+      </div>
+      <div className="panel space-y-4 p-5">
+        <div className="font-display text-xl text-gold-300">🎮 게임</div>
+        <div>
+          <div className="mb-1.5 text-sm font-medium">애니메이션 속도</div>
+          <div className="grid grid-cols-4 gap-1.5">
+            {[0.75, 1, 1.5, 2].map((v) => (
+              <button key={v} className={`rounded-lg py-2 text-sm font-bold ${s.animSpeed === v ? 'bg-gold-500 text-ink-950' : 'bg-white/5'}`} onClick={() => setS({ ...s, animSpeed: v })}>
+                {v === 0.75 ? '느리게' : v === 1 ? '보통' : v === 1.5 ? '빠르게' : '매우 빠르게'}
+              </button>
+            ))}
+          </div>
+        </div>
+        <Toggle label="다른 플레이어가 그린 말 표시" value={s.showCustomPieces} onChange={(v) => setS({ ...s, showCustomPieces: v })} />
+        <p className="text-xs text-white/40">끄면 다른 사람이 직접 그린 말 대신 기본 말(신사 모자)로 보입니다. 불쾌한 그림을 보고 싶지 않을 때 사용하세요.</p>
+      </div>
+    </div>
+  );
+}
+
+export default function Settings() {
+  const { go } = useApp();
+  return (
+    <PageShell title="설정" onBack={() => go({ name: 'lobby' })}>
+      <SettingsForm />
+      <p className="mt-4 text-center text-xs text-white/40">설정은 계정에 자동 저장되어 다른 기기에서도 그대로 적용됩니다.</p>
+    </PageShell>
+  );
+}
