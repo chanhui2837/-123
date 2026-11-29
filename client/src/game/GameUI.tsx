@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, animate } from 'framer-motion';
-import { CARDS, GROUP_COLORS, QUICK_CHATS, TILES, formatMoney, SPACE_FEE } from '@shared/board';
-import { buildCost, liquidationValue, ownedTiles, propertyValue, tollFor, totalAssets } from '@shared/engine';
-import type { ChatEntry, GameState, LogEntry, Ownership, PlayerState, Trade, TradeTerms } from '@shared/types';
+import { CARDS, GROUP_COLORS, GROUP_NAMES, QUICK_CHATS, TILES, formatMoney, SPACE_FEE, isProperty } from '@shared/board';
+import { buildCost, canBuildNow, effectiveToll, liquidationValue, ownedTiles, propertyValue, tollFor, totalAssets } from '@shared/engine';
+import type { CardCounts, ChatEntry, GameState, LogEntry, Ownership, PlayerState, Trade, TradeTerms } from '@shared/types';
 import { Avatar, Modal } from '../components/ui';
 import { PieceView } from '../components/Piece';
 import { sound } from '../sound';
@@ -106,7 +106,8 @@ export function PlayerCard({
           {p.islandTurns > 0 && <span className="rounded bg-sky-500/30 px-1.5 py-0.5">🏝️ 무인도 {p.islandTurns}</span>}
           {p.spaceTravel && <span className="rounded bg-indigo-500/40 px-1.5 py-0.5">🚀 우주여행</span>}
           {p.waiverCards > 0 && <span className="rounded bg-amber-500/30 px-1.5 py-0.5">🎟️ 우대권 {p.waiverCards}</span>}
-          {p.escapeCards > 0 && <span className="rounded bg-emerald-500/30 px-1.5 py-0.5">🎫 탈출권 {p.escapeCards}</span>}
+          {p.escapeCards > 0 && <span className="rounded bg-emerald-500/30 px-1.5 py-0.5">📻 무전기</span>}
+          {p.loan && <span className="rounded bg-rose-500/30 px-1.5 py-0.5">💳 대출 {formatMoney(p.loan.amount)} ({p.loan.dueRound}R까지)</span>}
           {!p.isBot && !p.connected && !p.bankrupt && <span className="rounded bg-gray-500/40 px-1.5 py-0.5">연결 끊김</span>}
           {p.bankrupt && <span className="rounded bg-rose-600/60 px-1.5 py-0.5">파산</span>}
         </div>
@@ -138,14 +139,51 @@ export function PlayerCard({
 }
 
 // ------------------------------------------------------------
-// 칸 정보
+// 칸 정보 + 건설·매각
 // ------------------------------------------------------------
+const KIND_LABEL = { villa: '별장', building: '빌딩', hotel: '호텔' } as const;
+
+export function BuildButtons({ tile, st, meId, onBuild }: { tile: number; st: GameState; meId: string; onBuild: (tile: number, kind: 'villa' | 'building' | 'hotel') => void }) {
+  const o = st.props[String(tile)];
+  const me = st.players.find((p) => p.id === meId)!;
+  if (!o) return null;
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {(['villa', 'building', 'hotel'] as const).map((k) => {
+        const cost = buildCost(tile, o, k);
+        if (cost == null) return null;
+        const after: Ownership = { ...o, villas: k === 'villa' ? o.villas + 1 : 0, building: k === 'building', hotel: k === 'hotel' };
+        return (
+          <button
+            key={k}
+            className="btn-primary flex-col gap-0 px-3 py-1.5 text-xs"
+            disabled={cost > me.cash}
+            onClick={() => {
+              sound.play('click');
+              onBuild(tile, k);
+            }}
+          >
+            <span className="text-sm">
+              {k === 'villa' ? '🏡' : k === 'building' ? '🏢' : '🏨'} {KIND_LABEL[k]}
+              {k === 'villa' ? ` ${o.villas + 1}채째` : ''}
+            </span>
+            <span className="font-medium">
+              {formatMoney(cost)} · 통행료 → {formatMoney(tollFor(tile, after))}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function TileInfo({
   tile,
   st,
   meId,
   onClose,
   onSell,
+  onBuild,
   canSell,
 }: {
   tile: number | null;
@@ -153,6 +191,7 @@ export function TileInfo({
   meId: string;
   onClose: () => void;
   onSell: (tile: number, part: 'all' | 'villa' | 'building' | 'hotel') => void;
+  onBuild: (tile: number, kind: 'villa' | 'building' | 'hotel') => void;
   canSell: boolean;
 }) {
   if (tile == null) return <Modal open={false}>{null}</Modal>;
@@ -160,156 +199,146 @@ export function TileInfo({
   const o = st.props[String(tile)];
   const owner = o ? st.players.find((p) => p.id === o.owner) : undefined;
   const mine = o?.owner === meId;
+  const buildable = mine && t.kind === 'city' && canBuildNow(st, meId);
+  const row = (label: string, cost: string, toll: number, active: boolean) => (
+    <tr className={`border-b border-white/10 ${active ? 'bg-gold-500/15 font-bold' : ''}`}>
+      <td className="px-1 py-1.5 text-white/70">{label}</td>
+      <td className="px-1 py-1.5 text-right">{cost}</td>
+      <td className="px-1 py-1.5 text-right text-gold-200">{formatMoney(toll)}</td>
+    </tr>
+  );
   return (
-    <Modal open={tile != null} onClose={onClose} title={t.name}>
+    <Modal open onClose={onClose} title={t.name}>
       <div className="space-y-3">
-        {t.region && <div className="text-sm text-white/50">{t.region}</div>}
-        {t.kind === 'city' && (
-          <div className="h-2 rounded-full" style={{ background: GROUP_COLORS[t.group!] }} />
+        {t.region && (
+          <div className="text-sm text-white/50">
+            {t.region}
+            {t.kind === 'city' ? ` · ${GROUP_NAMES[t.group!]}` : ''}
+          </div>
         )}
-        {(t.kind === 'city' || t.kind === 'special') && (
+        {t.kind === 'city' && <div className="h-2 rounded-full" style={{ background: GROUP_COLORS[t.group!] }} />}
+        {isProperty(t) && (
           <>
             <div className="flex items-center justify-between rounded-xl bg-white/5 p-3">
               <span>소유자</span>
               <span className="font-bold" style={{ color: owner?.color }}>
-                {owner ? owner.name : '없음 (구매 가능)'}
+                {owner ? owner.name : `없음 · 가격 ${formatMoney(t.price!)}`}
               </span>
             </div>
             {o && (
               <div className="flex items-center justify-between rounded-xl bg-gold-500/15 p-3">
-                <span>현재 통행료</span>
-                <span className="font-display text-2xl text-gold-300">{formatMoney(tollFor(tile, o))}</span>
+                <span>지금 통행료</span>
+                <span className="font-display text-2xl text-gold-300">{formatMoney(effectiveToll(st, tile, o))}</span>
               </div>
             )}
-            <table className="w-full text-sm">
-              <tbody>
-                <tr className="border-b border-white/10">
-                  <td className="py-1.5 text-white/60">대지 가격</td>
-                  <td className="py-1.5 text-right font-bold">{formatMoney(t.price!)}</td>
-                  <td className="py-1.5 text-right text-white/60">통행료 {formatMoney(t.kind === 'city' ? t.landToll! : t.toll!)}</td>
-                </tr>
-                {t.kind === 'city' && (
-                  <>
-                    <tr className="border-b border-white/10">
-                      <td className="py-1.5 text-white/60">별장 (최대 2)</td>
-                      <td className="py-1.5 text-right font-bold">{formatMoney(t.villaCost!)}</td>
-                      <td className="py-1.5 text-right text-white/60">+{formatMoney(t.villaToll!)} / 채</td>
-                    </tr>
-                    <tr className="border-b border-white/10">
-                      <td className="py-1.5 text-white/60">빌딩</td>
-                      <td className="py-1.5 text-right font-bold">{formatMoney(t.buildingCost!)}</td>
-                      <td className="py-1.5 text-right text-white/60">+{formatMoney(t.buildingToll!)}</td>
-                    </tr>
-                    <tr>
-                      <td className="py-1.5 text-white/60">호텔</td>
-                      <td className="py-1.5 text-right font-bold">{formatMoney(t.hotelCost!)}</td>
-                      <td className="py-1.5 text-right text-white/60">+{formatMoney(t.hotelToll!)}</td>
-                    </tr>
-                  </>
-                )}
-              </tbody>
-            </table>
-            {o && t.kind === 'city' && (
-              <div className="text-sm text-white/70">
-                건물: 별장 {o.villas}채{o.building ? ', 빌딩' : ''}
-                {o.hotel ? ', 호텔' : ''}
+            {t.kind === 'city' ? (
+              <table className="w-full text-sm">
+                <thead className="text-xs text-white/40">
+                  <tr>
+                    <th className="px-1 text-left">상태</th>
+                    <th className="px-1 text-right">건축비</th>
+                    <th className="px-1 text-right">통행료</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {row('대지 (건물 없음)', `땅값 ${formatMoney(t.price!)}`, t.landToll!, !!o && !o.villas && !o.building && !o.hotel)}
+                  {row('별장 1채', formatMoney(t.villaCost!), t.villa1Toll!, o?.villas === 1)}
+                  {row('별장 2채', formatMoney(t.villaCost! * 2), t.villa2Toll!, o?.villas === 2)}
+                  {row('빌딩', formatMoney(t.buildingCost!), t.buildingToll!, !!o?.building)}
+                  {row('호텔', formatMoney(t.hotelCost!), t.hotelToll!, !!o?.hotel)}
+                </tbody>
+              </table>
+            ) : (
+              <div className="rounded-xl bg-white/5 p-3 text-sm text-white/70">
+                건물을 지을 수 없는 증서예요. 통행료 <b className="text-gold-300">{formatMoney(t.toll!)}</b>
+                {tile === 32 && ' · 우주여행 탑승료 20만도 이 증서 주인이 받아요'}
+                {st.settings.halves && ' · 후반전부터 받음'}
               </div>
             )}
+            {buildable && (
+              <div className="space-y-2 rounded-xl border border-gold-400/40 bg-gold-500/10 p-3">
+                <div className="text-sm font-bold text-gold-200">🏗️ 건설 (주사위 굴리기 전)</div>
+                <BuildButtons tile={tile} st={st} meId={meId} onBuild={onBuild} />
+                <div className="text-[11px] text-white/50">한 땅에는 별장(1~2채)·빌딩·호텔 중 한 가지만 있어요. 더 큰 건물로 바꾸면 차액만 냅니다.</div>
+              </div>
+            )}
+            {mine && t.kind === 'city' && !buildable && st.settings.halves && st.round < 2 && <div className="text-xs text-white/50">전반전에는 건물을 지을 수 없어요.</div>}
             {mine && canSell && (
               <div className="space-y-2 rounded-xl border border-rose-400/30 bg-rose-500/10 p-3">
-                <div className="text-sm font-bold text-rose-200">은행에 매각 (투자금의 절반)</div>
+                <div className="text-sm font-bold text-rose-200">은행에 팔기 (산 값 그대로)</div>
                 <div className="flex flex-wrap gap-2">
                   {o!.villas > 0 && (
                     <button className="btn-ghost px-3 py-1.5 text-sm" onClick={() => onSell(tile, 'villa')}>
-                      별장 1채 +{formatMoney(Math.floor(t.villaCost! / 2))}
+                      별장 1채 +{formatMoney(t.villaCost!)}
                     </button>
                   )}
                   {o!.building && (
                     <button className="btn-ghost px-3 py-1.5 text-sm" onClick={() => onSell(tile, 'building')}>
-                      빌딩 +{formatMoney(Math.floor(t.buildingCost! / 2))}
+                      빌딩 +{formatMoney(t.buildingCost!)}
                     </button>
                   )}
                   {o!.hotel && (
                     <button className="btn-ghost px-3 py-1.5 text-sm" onClick={() => onSell(tile, 'hotel')}>
-                      호텔 +{formatMoney(Math.floor(t.hotelCost! / 2))}
+                      호텔 +{formatMoney(t.hotelCost!)}
                     </button>
                   )}
                   <button className="btn-red px-3 py-1.5 text-sm" onClick={() => onSell(tile, 'all')}>
-                    땅 전체 매각 +{formatMoney(Math.floor(propertyValue(tile, o) / 2))}
+                    증서 통째로 +{formatMoney(propertyValue(tile, o))}
                   </button>
                 </div>
               </div>
             )}
           </>
         )}
-        {t.kind === 'key' && <p className="text-white/70">도착하면 황금열쇠 카드를 한 장 뽑습니다. 총 {CARDS.length}종의 카드가 있어요.</p>}
-        {t.kind === 'island' && <p className="text-white/70">3턴 동안 갇힙니다. 매 턴 더블이 나오면 탈출할 수 있고, 무인도 탈출권을 쓰면 바로 나갈 수 있어요.</p>}
-        {t.kind === 'space' && <p className="text-white/70">도착한 다음 차례에 원하는 칸으로 이동합니다. 비용 {formatMoney(SPACE_FEE)}원은 컬럼비아호 주인에게 지불합니다.</p>}
-        {t.kind === 'fundReceive' && <p className="text-white/70">지금까지 모인 사회복지기금 {formatMoney(st.fund)}원을 모두 받습니다.</p>}
-        {t.kind === 'fundPay' && <p className="text-white/70">사회복지기금 15만원을 냅니다. 모인 돈은 기금 수령처에 도착한 사람이 가져갑니다.</p>}
+        {t.kind === 'key' && <p className="text-white/70">황금열쇠를 한 장 뽑아요. 쓴 카드는 덱 맨 아래로 돌아갑니다. (총 {CARDS.length}장)</p>}
+        {t.kind === 'island' && <p className="text-white/70">3턴 동안 갇혀요. 매 차례 주사위를 굴려 더블이 나오면 탈출하고, 한 번 더 굴려 이동합니다. 무전기가 있으면 바로 탈출!</p>}
+        {t.kind === 'space' && <p className="text-white/70">도착하면 컬럼비아호 주인에게 탑승료 {formatMoney(SPACE_FEE)}원을 내고(주인 없으면 무료), 다음 차례에 원하는 칸으로 날아갑니다.</p>}
+        {t.kind === 'fundReceive' && <p className="text-white/70">모인 사회복지기금 {formatMoney(st.fund)}원을 모두 받습니다.</p>}
+        {t.kind === 'fundPay' && <p className="text-white/70">사회복지기금 15만원을 냅니다. 모인 돈은 수령처에 도착한 사람이 가져가요.</p>}
         {t.kind === 'start' && <p className="text-white/70">출발지를 지나거나 도착할 때마다 월급 20만원을 받습니다.</p>}
       </div>
     </Modal>
   );
 }
 
-// ------------------------------------------------------------
-// 건설 선택
-// ------------------------------------------------------------
-export function BuildPicker({ tile, o, cash, onBuild, onPass, busy }: { tile: number; o: Ownership; cash: number; onBuild: (v: number, b: boolean, h: boolean) => void; onPass: () => void; busy: boolean }) {
-  const t = TILES[tile];
-  const [v, setV] = useState(Math.min(1, 2 - o.villas));
-  const [b, setB] = useState(false);
-  const [h, setH] = useState(false);
-  const cost = buildCost(tile, v, b, h);
-  const newToll = tollFor(tile, { ...o, villas: o.villas + v, building: o.building || b, hotel: o.hotel || h });
-  const opt = (active: boolean, disabled: boolean, onClick: () => void, icon: string, label: string, price: number) => (
-    <button
-      disabled={disabled}
-      onClick={() => {
-        onClick();
-        sound.play('click');
-      }}
-      className={`flex flex-1 flex-col items-center rounded-xl border-2 p-2 transition disabled:opacity-30 ${active ? 'border-gold-400 bg-gold-500/20' : 'border-white/10 bg-white/5'}`}
-    >
-      <span className="text-2xl">{icon}</span>
-      <span className="text-xs font-bold">{label}</span>
-      <span className="text-[11px] text-white/60">{formatMoney(price)}</span>
-    </button>
-  );
+/** 내 땅 전체 건설 화면 */
+export function BuildModal({ open, onClose, st, meId, onBuild }: { open: boolean; onClose: () => void; st: GameState; meId: string; onBuild: (tile: number, kind: 'villa' | 'building' | 'hotel') => void }) {
+  const me = st.players.find((p) => p.id === meId);
+  const cities = ownedTiles(st, meId).filter((t) => TILES[t].kind === 'city');
   return (
-    <div className="space-y-3">
-      <div className="text-center text-sm text-white/70">
-        <b className="text-gold-300">{t.name}</b>에 건물을 지을 수 있어요
+    <Modal open={open} onClose={onClose} title="🏗️ 건물 짓기" wide>
+      <div className="mb-3 text-sm text-white/60">
+        보유 현금 <b className="text-gold-300">{formatMoney(me?.cash ?? 0)}</b> · 주사위를 굴리기 전에 내 땅 어디에나 지을 수 있어요.
       </div>
-      <div className="flex gap-2">
-        {opt(v > 0, o.villas >= 2, () => setV(v === 0 ? 1 : v === 1 && o.villas === 0 ? 2 : 0), '🏡', `별장 ${v}채`, t.villaCost! * Math.max(1, v))}
-        {opt(b, o.building, () => setB(!b), '🏢', o.building ? '빌딩 보유' : '빌딩', t.buildingCost!)}
-        {opt(h, o.hotel, () => setH(!h), '🏨', o.hotel ? '호텔 보유' : '호텔', t.hotelCost!)}
+      {cities.length === 0 && <div className="py-6 text-center text-white/40">건물을 지을 수 있는 내 도시가 없어요.</div>}
+      <div className="space-y-2">
+        {cities.map((t) => {
+          const o = st.props[String(t)];
+          return (
+            <div key={t} className="flex flex-wrap items-center gap-3 rounded-xl bg-white/5 p-3">
+              <span className="h-4 w-4 rounded" style={{ background: GROUP_COLORS[TILES[t].group!] }} />
+              <div className="min-w-[110px]">
+                <div className="font-bold">{TILES[t].name}</div>
+                <div className="text-xs text-white/50">
+                  {o.hotel ? '호텔' : o.building ? '빌딩' : o.villas ? `별장 ${o.villas}채` : '건물 없음'} · 통행료 {formatMoney(tollFor(t, o))}
+                </div>
+              </div>
+              <div className="flex-1">
+                {o.hotel ? <span className="text-xs text-white/40">최고 단계(호텔)예요</span> : <BuildButtons tile={t} st={st} meId={meId} onBuild={onBuild} />}
+              </div>
+            </div>
+          );
+        })}
       </div>
-      <div className="flex justify-between rounded-lg bg-black/30 px-3 py-2 text-sm">
-        <span>
-          비용 <b className={cost > cash ? 'text-rose-300' : 'text-white'}>{formatMoney(cost)}</b>
-        </span>
-        <span>
-          통행료 {formatMoney(tollFor(tile, o))} → <b className="text-gold-300">{formatMoney(newToll)}</b>
-        </span>
-      </div>
-      <div className="flex gap-2">
-        <button className="btn-primary flex-1" disabled={busy || cost === 0 || cost > cash} onClick={() => onBuild(v, b, h)}>
-          🏗️ 건설하기
-        </button>
-        <button className="btn-ghost" disabled={busy} onClick={onPass}>
-          안 지음
-        </button>
-      </div>
-    </div>
+    </Modal>
   );
 }
 
 // ------------------------------------------------------------
 // 거래
 // ------------------------------------------------------------
+const EMPTY_CARDS: CardCounts = { waiver: 0, escape: 0 };
+
 export function TradeModal({
   open,
   onClose,
@@ -327,12 +356,13 @@ export function TradeModal({
 }) {
   const others = st.players.filter((p) => !p.bankrupt && p.id !== meId);
   const me = st.players.find((p) => p.id === meId)!;
+  const blank: TradeTerms = { offerCash: 0, offerTiles: [], requestCash: 0, requestTiles: [], offerCards: { ...EMPTY_CARDS }, requestCards: { ...EMPTY_CARDS } };
   const [to, setTo] = useState(initial?.to ?? others[0]?.id ?? '');
-  const [terms, setTerms] = useState<TradeTerms>(initial?.terms ?? { offerCash: 0, offerTiles: [], requestCash: 0, requestTiles: [] });
+  const [terms, setTerms] = useState<TradeTerms>(blank);
   useEffect(() => {
     if (open) {
       setTo(initial?.to ?? others[0]?.id ?? '');
-      setTerms(initial?.terms ?? { offerCash: 0, offerTiles: [], requestCash: 0, requestTiles: [] });
+      setTerms({ ...blank, ...(initial?.terms ?? {}), offerCards: { ...EMPTY_CARDS, ...(initial?.terms?.offerCards ?? {}) }, requestCards: { ...EMPTY_CARDS, ...(initial?.terms?.requestCards ?? {}) } });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -342,18 +372,15 @@ export function TradeModal({
   const toggle = (key: 'offerTiles' | 'requestTiles', t: number) =>
     setTerms((x) => ({ ...x, [key]: x[key].includes(t) ? x[key].filter((y) => y !== t) : [...x[key], t] }));
   const value = (tiles: number[]) => tiles.reduce((s, t) => s + propertyValue(t, st.props[String(t)]), 0);
-  const giveV = terms.offerCash + value(terms.offerTiles);
-  const getV = terms.requestCash + value(terms.requestTiles);
+  const cardV = (c?: CardCounts) => (c?.waiver ?? 0) * 300 + (c?.escape ?? 0) * 200;
+  const giveV = terms.offerCash + value(terms.offerTiles) + cardV(terms.offerCards);
+  const getV = terms.requestCash + value(terms.requestTiles) + cardV(terms.requestCards);
 
   const tileChip = (t: number, sel: boolean, onClick: () => void) => {
     const o = st.props[String(t)];
     const tile = TILES[t];
     return (
-      <button
-        key={t}
-        onClick={onClick}
-        className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs transition ${sel ? 'border-gold-400 bg-gold-500/20' : 'border-white/10 bg-white/5'}`}
-      >
+      <button key={t} onClick={onClick} className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs transition ${sel ? 'border-gold-400 bg-gold-500/20' : 'border-white/10 bg-white/5'}`}>
         <span className="h-3 w-3 rounded-sm" style={{ background: tile.kind === 'city' ? GROUP_COLORS[tile.group!] : '#f59e0b' }} />
         <span className="font-bold">{tile.name}</span>
         <span className="text-white/50">
@@ -365,28 +392,46 @@ export function TradeModal({
     );
   };
 
+  /** 금액 입력: 만원 단위(소수점 한 자리 = 천원) */
   const cashInput = (key: 'offerCash' | 'requestCash', max: number) => (
     <div className="flex items-center gap-2">
-      <input
-        type="range"
-        min={0}
-        max={Math.max(0, max)}
-        step={1}
-        value={Math.min(terms[key], max)}
-        onChange={(e) => setTerms({ ...terms, [key]: Number(e.target.value) })}
-        className="flex-1"
-      />
+      <input type="range" min={0} max={Math.max(0, max)} step={10} value={Math.min(terms[key], max)} onChange={(e) => setTerms({ ...terms, [key]: Number(e.target.value) })} className="flex-1" />
       <input
         className="input w-24 px-2 py-1 text-right text-sm"
         type="number"
         min={0}
-        max={max}
-        value={terms[key]}
-        onChange={(e) => setTerms({ ...terms, [key]: Math.max(0, Math.min(max, Math.floor(Number(e.target.value) || 0))) })}
+        step={0.1}
+        value={terms[key] / 10}
+        onChange={(e) => setTerms({ ...terms, [key]: Math.max(0, Math.min(max, Math.round((Number(e.target.value) || 0) * 10))) })}
       />
-      <span className="text-xs text-white/50">만</span>
+      <span className="text-xs text-white/50">만원</span>
     </div>
   );
+
+  const cardPick = (side: 'offerCards' | 'requestCards', owner: GameState['players'][number] | undefined) => {
+    if (!owner || (owner.waiverCards === 0 && owner.escapeCards === 0)) return null;
+    const c = terms[side] ?? EMPTY_CARDS;
+    return (
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {owner.waiverCards > 0 && (
+          <button
+            className={`rounded-lg border px-2 py-1 text-xs ${c.waiver ? 'border-gold-400 bg-gold-500/20' : 'border-white/10 bg-white/5'}`}
+            onClick={() => setTerms({ ...terms, [side]: { ...c, waiver: (c.waiver + 1) % (owner.waiverCards + 1) } })}
+          >
+            🎟️ 우대권 {c.waiver}/{owner.waiverCards}
+          </button>
+        )}
+        {owner.escapeCards > 0 && (
+          <button
+            className={`rounded-lg border px-2 py-1 text-xs ${c.escape ? 'border-gold-400 bg-gold-500/20' : 'border-white/10 bg-white/5'}`}
+            onClick={() => setTerms({ ...terms, [side]: { ...c, escape: c.escape ? 0 : 1 } })}
+          >
+            📻 무전기 {c.escape ? '포함' : '제외'}
+          </button>
+        )}
+      </div>
+    );
+  };
 
   return (
     <Modal open={open} onClose={onClose} title={initial?.counterOf ? '조건 수정해서 다시 제안' : '거래 제안'} wide>
@@ -402,7 +447,7 @@ export function TradeModal({
                   className={`flex items-center gap-2 rounded-xl border px-3 py-2 ${to === p.id ? 'border-gold-400 bg-gold-500/15' : 'border-white/10 bg-white/5'}`}
                   onClick={() => {
                     setTo(p.id);
-                    setTerms((x) => ({ ...x, requestTiles: [], requestCash: 0 }));
+                    setTerms((x) => ({ ...x, requestTiles: [], requestCash: 0, requestCards: { ...EMPTY_CARDS } }));
                   }}
                 >
                   <span className="h-3 w-3 rounded-full" style={{ background: p.color }} />
@@ -417,21 +462,23 @@ export function TradeModal({
               <div className="mb-2 font-bold text-rose-200">내가 주는 것</div>
               <div className="mb-1 text-xs text-white/50">현금 (보유 {formatMoney(me.cash)})</div>
               {cashInput('offerCash', me.cash)}
-              <div className="mb-1 mt-3 text-xs text-white/50">내 부동산</div>
+              <div className="mb-1 mt-3 text-xs text-white/50">내 증서</div>
               <div className="flex flex-wrap gap-1.5">
                 {myTiles.length === 0 && <span className="text-xs text-white/30">없음</span>}
                 {myTiles.map((t) => tileChip(t, terms.offerTiles.includes(t), () => toggle('offerTiles', t)))}
               </div>
+              {cardPick('offerCards', me)}
             </div>
             <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/5 p-3">
               <div className="mb-2 font-bold text-emerald-200">{target?.name ?? '상대'}에게 받는 것</div>
               <div className="mb-1 text-xs text-white/50">현금 (보유 {formatMoney(target?.cash ?? 0)})</div>
               {cashInput('requestCash', target?.cash ?? 0)}
-              <div className="mb-1 mt-3 text-xs text-white/50">상대 부동산</div>
+              <div className="mb-1 mt-3 text-xs text-white/50">상대 증서</div>
               <div className="flex flex-wrap gap-1.5">
                 {theirTiles.length === 0 && <span className="text-xs text-white/30">없음</span>}
                 {theirTiles.map((t) => tileChip(t, terms.requestTiles.includes(t), () => toggle('requestTiles', t)))}
               </div>
+              {cardPick('requestCards', target)}
             </div>
           </div>
           <div className="flex items-center justify-between rounded-lg bg-black/30 px-3 py-2 text-sm">
@@ -461,7 +508,7 @@ export function TradeModal({
 export function TradeCard({ tr, st, meId, onRespond, onCancel, onCounter }: { tr: Trade; st: GameState; meId: string; onRespond: (accept: boolean) => void; onCancel: () => void; onCounter: () => void }) {
   const from = st.players.find((p) => p.id === tr.from);
   const to = st.players.find((p) => p.id === tr.to);
-  const list = (cash: number, tiles: number[]) => (
+  const list = (cash: number, tiles: number[], cards?: CardCounts) => (
     <div className="flex flex-wrap gap-1">
       {cash > 0 && <span className="rounded bg-gold-500/20 px-1.5 py-0.5 text-xs font-bold text-gold-200">{formatMoney(cash)}</span>}
       {tiles.map((t) => (
@@ -469,7 +516,9 @@ export function TradeCard({ tr, st, meId, onRespond, onCancel, onCounter }: { tr
           {TILES[t].name}
         </span>
       ))}
-      {!cash && !tiles.length && <span className="text-xs text-white/30">없음</span>}
+      {!!cards?.waiver && <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-xs">🎟️×{cards.waiver}</span>}
+      {!!cards?.escape && <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-xs">📻</span>}
+      {!cash && !tiles.length && !cards?.waiver && !cards?.escape && <span className="text-xs text-white/30">없음</span>}
     </div>
   );
   const statusText: Record<string, string> = { accepted: '✅ 성립', rejected: '❌ 거절', cancelled: '취소됨', countered: '🔁 수정 제안됨', invalid: '⚠️ 무효' };
@@ -485,11 +534,11 @@ export function TradeCard({ tr, st, meId, onRespond, onCancel, onCounter }: { tr
       <div className="grid grid-cols-2 gap-2">
         <div>
           <div className="text-[10px] text-white/40">{from?.name} 제공</div>
-          {list(tr.offerCash, tr.offerTiles)}
+          {list(tr.offerCash, tr.offerTiles, tr.offerCards)}
         </div>
         <div>
           <div className="text-[10px] text-white/40">{to?.name} 제공</div>
-          {list(tr.requestCash, tr.requestTiles)}
+          {list(tr.requestCash, tr.requestTiles, tr.requestCards)}
         </div>
       </div>
       {tr.status === 'pending' && tr.to === meId && (
@@ -517,9 +566,7 @@ export function TradeCard({ tr, st, meId, onRespond, onCancel, onCounter }: { tr
   );
 }
 
-// ------------------------------------------------------------
-// 사이드 탭: 로그 / 채팅 / 거래 / 순위
-// ------------------------------------------------------------
+
 const LOG_COLOR: Record<LogEntry['kind'], string> = {
   info: 'text-white/75',
   money: 'text-emerald-200',
@@ -689,7 +736,7 @@ export function SideTabs({
               </button>
             );
           })}
-          <div className="rounded-lg bg-black/20 p-2 text-xs text-white/50">총자산 = 현금 + 땅값 + 건물값</div>
+          <div className="rounded-lg bg-black/20 p-2 text-xs text-white/50">총자산 = 현금 + 땅값 + 건물값 − 대출</div>
         </div>
       )}
     </div>
@@ -712,7 +759,8 @@ export function PlayerDetail({ pid, st, onClose, onTile }: { pid: string | null;
           </div>
           <div className="flex flex-wrap gap-1.5 text-xs">
             <span className="rounded bg-white/10 px-2 py-1">우대권 {p.waiverCards}</span>
-            <span className="rounded bg-white/10 px-2 py-1">무인도 탈출권 {p.escapeCards}</span>
+            <span className="rounded bg-white/10 px-2 py-1">무전기 {p.escapeCards}</span>
+            {p.loan && <span className="rounded bg-rose-500/30 px-2 py-1">대출 {formatMoney(p.loan.amount)} · {p.loan.dueRound}라운드까지</span>}
             {p.islandTurns > 0 && <span className="rounded bg-sky-500/30 px-2 py-1">무인도 {p.islandTurns}턴</span>}
             {p.isBot && <span className="rounded bg-violet-500/30 px-2 py-1">AI {LV[p.botLevel ?? 'normal']}</span>}
           </div>
@@ -729,7 +777,7 @@ export function PlayerDetail({ pid, st, onClose, onTile }: { pid: string | null;
                     {o.building ? '🏢 ' : ''}
                     {o.hotel ? '🏨 ' : ''}
                   </span>
-                  <span className="text-xs text-gold-300">통행료 {formatMoney(tollFor(t, o))}</span>
+                  <span className="text-xs text-gold-300">통행료 {formatMoney(effectiveToll(st, t, o))}</span>
                 </button>
               );
             })}

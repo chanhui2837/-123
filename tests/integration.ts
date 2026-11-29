@@ -169,7 +169,7 @@ async function main() {
       const sa = latest();
       const pa = sa.players.find((p) => p.id === a.pid)!;
       const pb = sa.players.find((p) => p.id === b.pid)!;
-      if (!pa.bankrupt && !pb.bankrupt && pa.cash >= 5) {
+      if (!pa.bankrupt && !pb.bankrupt && pa.cash >= 50) {
         const pr = await call(a.s, 'game:action', { gameId, action: { type: 'PROPOSE_TRADE', to: b.pid, offerCash: 5, offerTiles: [], requestCash: 0, requestTiles: [] }, cid: 'tp' });
         ok('거래 제안', pr.ok, pr.error);
         await sleep(200);
@@ -205,7 +205,7 @@ async function main() {
     }
     const a = forceTimeoutAction(s0);
     // 사람은 땅을 사기도 함
-    const action = s0.phase === 'buy' && cur.cash > 80 ? { type: 'BUY' } : a;
+    const action = s0.phase === 'buy' && cur.cash > 800 ? { type: 'BUY' } : a;
     if (!action) {
       await sleep(100);
       continue;

@@ -4,7 +4,7 @@ import { api, emit, getSocket } from '../api';
 import { useApp } from '../store';
 import { Avatar, PageShell, Spinner, useToast } from '../components/ui';
 import { PieceView, PresetSvg } from '../components/Piece';
-import { LEVEL_LABEL, RoundSelect } from './Lobby';
+import { HalvesSelect, LEVEL_LABEL, RoundSelect } from './Lobby';
 import { sound } from '../sound';
 import type { PieceRef } from '@shared/types';
 
@@ -18,7 +18,7 @@ interface PartyView {
   hostId: string;
   members: { userId: string; nickname: string; avatar: string | null; piece: PieceRef; ready: boolean; online: boolean }[];
   bots: { id: string; level: string; name: string; piece: string }[];
-  settings: { maxRounds: number; turnTimeoutSec: number };
+  settings: { maxRounds: number; turnTimeoutSec: number; halves: boolean };
   quick: boolean;
 }
 
@@ -108,7 +108,7 @@ export default function PartyRoom() {
             </button>
             <div className="ml-auto text-right text-sm text-white/60">
               {total} / {party.maxPlayers}명
-              <div className="text-xs">{party.settings.maxRounds ? `${party.settings.maxRounds}라운드` : '무제한'} · 턴 {party.settings.turnTimeoutSec}초</div>
+              <div className="text-xs">{party.settings.maxRounds ? `${party.settings.maxRounds}라운드` : '무제한'} · 턴 {party.settings.turnTimeoutSec}초 · {party.settings.halves !== false ? '정식 규칙' : '간단 규칙'}</div>
             </div>
           </div>
 
@@ -202,6 +202,10 @@ export default function PartyRoom() {
               <div>
                 <label className="label">라운드</label>
                 <RoundSelect value={party.settings.maxRounds} onChange={(v) => call('party:update', { maxRounds: v })} />
+              </div>
+              <div>
+                <label className="label">규칙</label>
+                <HalvesSelect value={party.settings.halves !== false} onChange={(v) => call('party:update', { halves: v })} />
               </div>
               <div>
                 <label className="label">최대 인원</label>

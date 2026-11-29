@@ -20,6 +20,24 @@ export interface PlayerState {
   spaceTravel: boolean;
   bankrupt: boolean;
   connected: boolean;
+  /** 무인도를 더블로 탈출한 뒤 다시 굴리는 중 (이 굴림의 더블은 추가 굴림 없음) */
+  freedRoll: boolean;
+  laps: number; // 출발지를 지난 횟수
+  loan: { amount: number; dueRound: number } | null;
+  loanUsed: boolean;
+}
+
+export interface LoanRequest {
+  id: string;
+  player: string;
+  amount: number;
+  responses: Record<string, boolean>;
+  createdAt: number;
+}
+
+export interface CardCounts {
+  waiver: number;
+  escape: number;
 }
 
 export interface Ownership {
@@ -32,19 +50,20 @@ export interface Ownership {
 
 export type Pending =
   | { kind: 'buy'; tile: number }
-  | { kind: 'build'; tile: number }
   | { kind: 'waiver'; tile: number; amount: number; to: string }
-  | { kind: 'debt'; amount: number; to: string | 'bank' | 'fund'; reason: string }
+  | { kind: 'debt'; amount: number; to: string | 'bank' | 'fund'; reason: string; resume?: 'turnStart' }
   | { kind: 'space' }
   | null;
 
-export type Phase = 'roll' | 'buy' | 'build' | 'waiver' | 'debt' | 'space' | 'gameover';
+export type Phase = 'roll' | 'buy' | 'waiver' | 'debt' | 'space' | 'gameover';
 
 export interface TradeTerms {
   offerCash: number;
   offerTiles: number[];
   requestCash: number;
   requestTiles: number[];
+  offerCards?: CardCounts;
+  requestCards?: CardCounts;
 }
 
 export interface Trade extends TradeTerms {
@@ -75,6 +94,8 @@ export interface ChatEntry {
 export interface GameSettings {
   maxRounds: number; // 0 = 무제한 (파산 1인 남을 때까지)
   turnTimeoutSec: number;
+  /** 정식 규칙: 1라운드(전반전)는 땅만 사고, 건물·세금·특수증서 통행료는 2라운드(후반전)부터 */
+  halves: boolean;
 }
 
 export interface GameState {
@@ -106,6 +127,9 @@ export interface GameState {
   ranking?: string[];
   bankruptOrder: string[];
   lastCard?: number | null;
+  /** 보관 중이라 덱에서 빠져 있는 카드 id */
+  heldCards: Record<string, number[]>;
+  loanRequest: LoanRequest | null;
 }
 
 export type GameAction =
@@ -113,7 +137,12 @@ export type GameAction =
   | { type: 'USE_ESCAPE' }
   | { type: 'BUY' }
   | { type: 'PASS' }
-  | { type: 'BUILD'; villas: number; building: boolean; hotel: boolean }
+  | { type: 'BUILD'; tile: number; kind: 'villa' | 'building' | 'hotel' }
+  | { type: 'GIVE_DEED'; tile: number }
+  | { type: 'SELL_CARD'; card: 'waiver' | 'escape' }
+  | { type: 'REQUEST_LOAN'; amount: number }
+  | { type: 'RESPOND_LOAN'; accept: boolean }
+  | { type: 'REPAY_LOAN'; amount: number }
   | { type: 'USE_WAIVER' }
   | { type: 'SPACE_TRAVEL'; target: number }
   | { type: 'SELL'; tile: number; part: 'all' | 'villa' | 'building' | 'hotel' }
@@ -130,12 +159,14 @@ export type GameEvent =
   | { type: 'money'; player: string; delta: number; reason: string; big?: boolean }
   | { type: 'salary'; player: string; amount: number }
   | { type: 'buy'; player: string; tile: number; price: number }
-  | { type: 'build'; player: string; tile: number; villas: number; building: boolean; hotel: boolean; cost: number }
+  | { type: 'build'; player: string; tile: number; kind: 'villa' | 'building' | 'hotel'; cost: number }
   | { type: 'toll'; from: string; to: string | null; tile: number; amount: number; big: boolean }
   | { type: 'card'; player: string; card: number }
   | { type: 'island'; player: string; escaped?: boolean }
   | { type: 'space'; player: string; target: number }
   | { type: 'sell'; player: string; tile: number; amount: number }
+  | { type: 'deed'; from: string; to: string; tile: number }
+  | { type: 'loan'; player: string; amount: number; status: 'requested' | 'approved' | 'rejected' | 'repaid' | 'forced' }
   | { type: 'trade'; trade: Trade }
   | { type: 'bankrupt'; player: string }
   | { type: 'turn'; player: string; round: number }

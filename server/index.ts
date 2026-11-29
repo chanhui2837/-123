@@ -231,7 +231,7 @@ async function main() {
 
   app.get('/api/me/games', auth, wrap(async (req, res) => {
     const u = me(req);
-    const docs = await repo.listActiveGames(u._id);
+    const docs = (await repo.listActiveGames(u._id)).filter((d) => !!d.state.heldCards);
     const list = docs.map((d) => {
       const live = games.live.get(d._id);
       const st = live?.state ?? d.state;
@@ -375,7 +375,7 @@ async function main() {
         }),
       ];
       const maxRounds = [0, 10, 15, 20, 30].includes(Number(d.maxRounds)) ? Number(d.maxRounds) : 20;
-      const st = await games.create(players, { maxRounds, turnTimeoutSec: 90 }, 'bot', '봇과 플레이');
+      const st = await games.create(players, { maxRounds, turnTimeoutSec: 90, halves: d.halves !== false }, 'bot', '봇과 플레이');
       return { gameId: st.id };
     }));
 

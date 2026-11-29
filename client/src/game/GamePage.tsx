@@ -8,9 +8,9 @@ import { SettingsForm } from '../pages/Settings';
 import { sound } from '../sound';
 import { Board, type PieceAnim, type TileFx } from './Board';
 import { DicePair } from './Dice';
-import { BuildPicker, GoldenCard, PlayerCard, PlayerDetail, SideTabs, TileInfo, TradeModal, type MoneyFloat } from './GameUI';
-import { COLUMBIA_INDEX, SPACE_FEE, SPACE_INDEX, TILES, formatMoney } from '@shared/board';
-import { liquidationValue, totalAssets } from '@shared/engine';
+import { BuildModal, GoldenCard, PlayerCard, PlayerDetail, SideTabs, TileInfo, TradeModal, type MoneyFloat } from './GameUI';
+import { LOAN_MAX, SPACE_INDEX, TILES, formatMoney, ESCAPE_CARD_SELL, WAIVER_CARD_SELL } from '@shared/board';
+import { canBuildNow, isLateGame, liquidationValue, ownedTiles, propertyValue, totalAssets } from '@shared/engine';
 import type { ChatEntry, GameAction, GameEvent, GameState, Trade, TradeTerms } from '@shared/types';
 
 type Msg = { state: GameState; events: GameEvent[] };
@@ -118,6 +118,9 @@ export default function GamePage({ gameId }: { gameId: string }) {
   const [tilt, setTilt] = useState(() => (localStorage.getItem('wm_tilt') === '0' ? 0 : 24));
   const [lastLanded, setLastLanded] = useState<number | null>(null);
   const [leaveAsk, setLeaveAsk] = useState(false);
+  const [showBuild, setShowBuild] = useState(false);
+  const [showLoan, setShowLoan] = useState(false);
+  const [loanAmt, setLoanAmt] = useState(50);
 
   const serverRef = useRef<GameState | null>(null);
   const queue = useRef<Msg[]>([]);
@@ -230,8 +233,8 @@ export default function GamePage({ gameId }: { gameId: string }) {
           setProps(st.props);
           addFx({ tile: e.tile, kind: 'build', color: p?.color }, 1200);
           sound.play('build');
-          const parts = [e.villas ? `별장 ${e.villas}` : '', e.building ? '빌딩' : '', e.hotel ? '호텔' : ''].filter(Boolean).join(' · ');
-          banner({ text: '건설 완료!', sub: `${TILES[e.tile].name} ${parts}`, tone: 'gold' }, 1100);
+          const label = { villa: '별장', building: '빌딩', hotel: '호텔' }[e.kind];
+          banner({ text: `${label} 건설!`, sub: `${TILES[e.tile].name} · ${nameOf(st, e.player)}`, tone: 'gold' }, 1000);
           await wait(900);
           break;
         }
@@ -282,6 +285,29 @@ export default function GamePage({ gameId }: { gameId: string }) {
           setProps(st.props);
           addFx({ tile: e.tile, kind: 'sell', color: '#94a3b8' }, 1000);
           await wait(300);
+          break;
+        case 'deed':
+          setProps(st.props);
+          sound.play('trade');
+          addFx({ tile: e.tile, kind: 'buy', color: st.players.find((p) => p.id === e.to)?.color }, 1300);
+          banner({ text: '📜 증서 인계', sub: `${TILES[e.tile].name}: ${nameOf(st, e.from)} → ${nameOf(st, e.to)}`, tone: 'purple' }, 1300);
+          await wait(800);
+          break;
+        case 'loan':
+          if (e.status === 'requested') {
+            sound.play('turn');
+            if (e.player !== meIdRef.current) toast({ kind: 'info', text: `💳 ${nameOf(st, e.player)}님이 ${formatMoney(e.amount)}원 대출 동의를 요청했어요.` });
+          } else if (e.status === 'approved') {
+            sound.play('coin');
+            banner({ text: '💳 대출 승인', sub: `${nameOf(st, e.player)} +${formatMoney(e.amount)}`, tone: 'green' }, 1100);
+            await wait(500);
+          } else if (e.status === 'rejected') {
+            banner({ text: '대출 거절', sub: nameOf(st, e.player), tone: 'red' }, 1000);
+            await wait(400);
+          } else if (e.status === 'forced') {
+            banner({ text: '⏰ 대출 상환 기한!', sub: `${nameOf(st, e.player)} · ${formatMoney(e.amount)}`, tone: 'red' }, 1300);
+            await wait(600);
+          }
           break;
         case 'waiver':
           sound.play('card');
@@ -503,12 +529,16 @@ export default function GamePage({ gameId }: { gameId: string }) {
       </div>
     );
   } else if (st.phase === 'roll') {
+    const late = isLateGame(displayState);
+    const myLoanPending = st.loanRequest?.player === meId;
     prompt = (
       <div className="flex flex-col items-center gap-2">
         {meP.islandTurns > 0 && <div className="rounded-full bg-sky-500/30 px-3 py-1 text-xs font-bold">🏝️ 무인도 {meP.islandTurns}턴 남음 · 더블이면 탈출</div>}
+        {meP.freedRoll && <div className="rounded-full bg-emerald-500/30 px-3 py-1 text-xs font-bold">🏝️ 탈출 성공! 다시 굴려 이동하세요</div>}
+        {myLoanPending && <div className="rounded-full bg-amber-500/30 px-3 py-1 text-xs font-bold">💳 대출 동의 기다리는 중…</div>}
         <motion.button
           className="btn-primary px-8 py-4 text-xl sm:text-2xl"
-          disabled={!canAct}
+          disabled={!canAct || myLoanPending}
           onClick={() => {
             sound.play('click');
             act({ type: 'ROLL' });
@@ -518,12 +548,31 @@ export default function GamePage({ gameId }: { gameId: string }) {
         >
           🎲 주사위 굴리기
         </motion.button>
-        {meP.islandTurns > 0 && meP.escapeCards > 0 && (
-          <button className="btn-green px-4 py-2 text-sm" disabled={!canAct} onClick={() => act({ type: 'USE_ESCAPE' })}>
-            🎫 무인도 탈출권 사용 ({meP.escapeCards})
-          </button>
-        )}
-        <div className="hidden text-[11px] text-white/40 sm:block">스페이스바로도 굴릴 수 있어요 · 땅을 눌러 매각/정보 확인</div>
+        <div className="flex flex-wrap justify-center gap-1.5">
+          {late && ownedTiles(displayState, meId).some((t) => TILES[t].kind === 'city') && (
+            <button className="btn-ghost px-3 py-1.5 text-xs" disabled={!canAct} onClick={() => setShowBuild(true)}>
+              🏗️ 건설
+            </button>
+          )}
+          {meP.islandTurns > 0 && meP.escapeCards > 0 && (
+            <button className="btn-green px-3 py-1.5 text-xs" disabled={!canAct} onClick={() => act({ type: 'USE_ESCAPE' })}>
+              📻 무전기로 탈출
+            </button>
+          )}
+          {!meP.loanUsed && !st.loanRequest && (
+            <button className="btn-ghost px-3 py-1.5 text-xs" disabled={!canAct} onClick={() => setShowLoan(true)}>
+              💳 대출
+            </button>
+          )}
+          {meP.loan && (
+            <button className="btn-ghost px-3 py-1.5 text-xs" disabled={!canAct} onClick={() => setShowLoan(true)}>
+              💳 상환 ({formatMoney(meP.loan.amount)})
+            </button>
+          )}
+        </div>
+        <div className="hidden text-[11px] text-white/40 sm:block">
+          {late ? '굴리기 전에 건물을 지을 수 있어요 · 스페이스바로 굴리기' : '전반전: 땅만 살 수 있어요 · 스페이스바로 굴리기'}
+        </div>
       </div>
     );
   } else if (st.phase === 'buy' && pending?.kind === 'buy') {
@@ -533,10 +582,11 @@ export default function GamePage({ gameId }: { gameId: string }) {
         <div className="text-xs text-white/50">{t.region}</div>
         <div className="font-display text-2xl text-gold-300">{t.name}</div>
         <div className="my-1 text-sm">
-          가격 <b>{formatMoney(t.price!)}</b> · 통행료 <b>{formatMoney(t.kind === 'city' ? t.landToll! : t.toll!)}</b>
+          가격 <b>{formatMoney(t.price!)}</b> · {t.kind === 'city' ? '대지료' : '통행료'} <b>{formatMoney(t.kind === 'city' ? t.landToll! : t.toll!)}</b>
         </div>
+        {t.kind === 'city' && <div className="text-xs text-white/50">호텔을 지으면 통행료 {formatMoney(t.hotelToll!)}</div>}
         <div className="mb-2 text-xs text-white/50">구매 후 잔액 {formatMoney(meP.cash - t.price!)}</div>
-        {!me?.tutorialDone && <div className="mb-2 text-[11px] text-sky-200">💡 땅을 사두면 다른 사람이 도착할 때마다 통행료를 받아요. 다음에 다시 오면 건물도 지을 수 있어요!</div>}
+        {!me?.tutorialDone && <div className="mb-2 text-[11px] text-sky-200">💡 후반전부터는 주사위를 굴리기 전에 내 땅 어디든 건물을 지을 수 있어요!</div>}
         <div className="flex gap-2">
           <button className="btn-primary flex-1" disabled={!canAct} onClick={() => act({ type: 'BUY' })}>
             🏠 구매
@@ -545,19 +595,6 @@ export default function GamePage({ gameId }: { gameId: string }) {
             패스
           </button>
         </div>
-      </motion.div>
-    );
-  } else if (st.phase === 'build' && pending?.kind === 'build') {
-    prompt = (
-      <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="mx-auto max-w-[340px] rounded-2xl border border-white/15 bg-ink-900/95 p-3 shadow-panel">
-        <BuildPicker
-          tile={pending.tile}
-          o={props[String(pending.tile)]}
-          cash={meP.cash}
-          busy={!canAct}
-          onBuild={(v, b, h) => act({ type: 'BUILD', villas: v, building: b, hotel: h })}
-          onPass={() => act({ type: 'PASS' })}
-        />
       </motion.div>
     );
   } else if (st.phase === 'waiver' && pending?.kind === 'waiver') {
@@ -579,22 +616,29 @@ export default function GamePage({ gameId }: { gameId: string }) {
       </div>
     );
   } else if (st.phase === 'space') {
-    const col = props[String(COLUMBIA_INDEX)];
-    const fee = col?.owner === meId ? 0 : SPACE_FEE;
     prompt = (
       <div className="mx-auto max-w-[320px] rounded-2xl border border-indigo-300/40 bg-indigo-950/95 p-3 text-center shadow-panel">
         <div className="font-display text-xl text-indigo-200">🚀 우주여행</div>
-        <div className="my-1 text-sm">보드에서 이동할 칸을 누르세요 (비용 {formatMoney(fee)})</div>
-        {spacePick != null && (
-          <div className="mb-2 rounded-lg bg-white/10 py-1 font-bold">
-            목적지: {TILES[spacePick].name}
-          </div>
-        )}
+        <div className="my-1 text-sm">보드에서 가고 싶은 칸을 누르세요. (탑승료는 이미 냈어요)</div>
+        {spacePick != null && <div className="mb-2 rounded-lg bg-white/10 py-1 font-bold">목적지: {TILES[spacePick].name}</div>}
         <div className="flex gap-2">
-          <button className="btn-primary flex-1" disabled={!canAct || spacePick == null || meP.cash < fee} onClick={async () => { if (await act({ type: 'SPACE_TRAVEL', target: spacePick! })) setSpacePick(null); }}>
+          <button
+            className="btn-primary flex-1"
+            disabled={!canAct || spacePick == null || st.loanRequest?.player === meId}
+            onClick={async () => {
+              if (await act({ type: 'SPACE_TRAVEL', target: spacePick! })) setSpacePick(null);
+            }}
+          >
             출발!
           </button>
-          <button className="btn-ghost text-sm" disabled={!canAct} onClick={() => { setSpacePick(null); act({ type: 'ROLL' }); }}>
+          <button
+            className="btn-ghost text-sm"
+            disabled={!canAct || st.loanRequest?.player === meId}
+            onClick={() => {
+              setSpacePick(null);
+              act({ type: 'ROLL' });
+            }}
+          >
             그냥 주사위
           </button>
         </div>
@@ -603,23 +647,63 @@ export default function GamePage({ gameId }: { gameId: string }) {
   } else if (st.phase === 'debt' && pending?.kind === 'debt') {
     const need = pending.amount - meP.cash;
     const liq = liquidationValue(displayState, meId);
+    const creditor = st.players.find((p) => p.id === pending.to);
+    const deeds = creditor ? ownedTiles(displayState, meId).filter((t) => propertyValue(t, props[String(t)]) >= pending.amount) : [];
     prompt = (
-      <div className="mx-auto max-w-[330px] rounded-2xl border border-rose-400/50 bg-rose-950/95 p-3 text-center shadow-panel">
+      <div className="mx-auto max-w-[340px] rounded-2xl border border-rose-400/50 bg-rose-950/95 p-3 text-center shadow-panel">
         <div className="font-display text-xl text-rose-200">💸 돈이 부족해요!</div>
         <div className="my-1 text-sm">
           {pending.reason}: <b>{formatMoney(pending.amount)}</b>
         </div>
         <div className="text-xs text-white/70">
-          현금 {formatMoney(meP.cash)} · {need > 0 ? `${formatMoney(need)} 부족` : '지불 가능!'} · 매각 가능 {formatMoney(liq)}
+          현금 {formatMoney(meP.cash)} · {need > 0 ? `${formatMoney(need)} 부족` : '지불 가능!'} · 팔 수 있는 자산 {formatMoney(liq)}
         </div>
-        <div className="my-2 text-[11px] text-white/50">보드의 내 땅을 눌러 건물·땅을 은행에 팔거나, 거래로 돈을 마련하세요.</div>
+        <div className="my-2 text-[11px] text-white/50">보드의 내 땅을 눌러 건물·증서를 은행에 팔거나(산 값), 거래·대출로 돈을 마련하세요.</div>
+        {(meP.waiverCards > 0 || meP.escapeCards > 0) && (
+          <div className="mb-2 flex justify-center gap-1.5">
+            {meP.waiverCards > 0 && (
+              <button className="btn-ghost px-2 py-1 text-xs" disabled={!canAct} onClick={() => act({ type: 'SELL_CARD', card: 'waiver' })}>
+                🎟️ 우대권 팔기 +{formatMoney(WAIVER_CARD_SELL)}
+              </button>
+            )}
+            {meP.escapeCards > 0 && (
+              <button className="btn-ghost px-2 py-1 text-xs" disabled={!canAct} onClick={() => act({ type: 'SELL_CARD', card: 'escape' })}>
+                📻 무전기 팔기 +{formatMoney(ESCAPE_CARD_SELL)}
+              </button>
+            )}
+          </div>
+        )}
+        {deeds.length > 0 && (
+          <div className="mb-2 rounded-lg bg-black/30 p-2">
+            <div className="mb-1 text-[11px] text-white/60">📜 돈 대신 증서 넘기기 ({creditor!.name}님에게, 거스름돈 없음)</div>
+            <div className="flex flex-wrap justify-center gap-1">
+              {deeds.map((t) => (
+                <button
+                  key={t}
+                  className="btn-ghost px-2 py-1 text-xs"
+                  disabled={!canAct}
+                  onClick={() => {
+                    if (confirm(`${TILES[t].name} 증서(가치 ${formatMoney(propertyValue(t, props[String(t)]))})를 넘기고 빚을 정리할까요?`)) act({ type: 'GIVE_DEED', tile: t });
+                  }}
+                >
+                  {TILES[t].name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="flex gap-2">
           <button className="btn-green flex-1" disabled={!canAct || need > 0} onClick={() => act({ type: 'PAY_DEBT' })}>
             지불하기
           </button>
+          {!meP.loanUsed && !st.loanRequest && (
+            <button className="btn-blue px-3" disabled={!canAct} onClick={() => setShowLoan(true)}>
+              💳 대출
+            </button>
+          )}
           <button
             className="btn-red"
-            disabled={!canAct || meP.cash + liq >= pending.amount}
+            disabled={!canAct || meP.cash + liq >= pending.amount || st.loanRequest?.player === meId}
             onClick={() => {
               if (confirm('정말 파산을 선언할까요? 게임에서 탈락합니다.')) act({ type: 'BANKRUPT' });
             }}
@@ -627,6 +711,7 @@ export default function GamePage({ gameId }: { gameId: string }) {
             파산
           </button>
         </div>
+        {st.loanRequest?.player === meId && <div className="mt-2 text-xs text-amber-200">💳 대출 동의를 기다리는 중…</div>}
       </div>
     );
   }
@@ -636,6 +721,7 @@ export default function GamePage({ gameId }: { gameId: string }) {
       <div className="pointer-events-none select-none text-center">
         <div className="font-display text-[clamp(18px,4.2vw,40px)] leading-none tracking-wider text-gold-300 title-3d">월드마블</div>
         <div className="mt-1 text-[10px] text-white/50 sm:text-xs">
+          {st.settings.halves && <b className={isLateGame(displayState) ? 'text-rose-300' : 'text-sky-300'}>{isLateGame(displayState) ? '후반전' : '전반전'} · </b>}
           {st.round}라운드{st.settings.maxRounds ? ` / ${st.settings.maxRounds}` : ''} · 사회복지기금 {formatMoney(st.fund)}
         </div>
       </div>
@@ -716,7 +802,21 @@ export default function GamePage({ gameId }: { gameId: string }) {
           {cardsRight.map((p) => renderCard(p))}
           <div className="panel p-3 text-xs text-white/50">
             <div className="mb-1 font-bold text-white/70">내 보유 카드</div>
-            🎟️ 우대권 {meP.waiverCards} · 🎫 무인도 탈출권 {meP.escapeCards}
+            🎟️ 우대권 {meP.waiverCards} · 📻 무전기 {meP.escapeCards}
+            {myTurn && (st.phase === 'roll' || st.phase === 'space') && (meP.waiverCards > 0 || meP.escapeCards > 0) && (
+              <div className="mt-2 flex flex-wrap gap-1">
+                {meP.waiverCards > 0 && (
+                  <button className="btn-ghost px-2 py-1 text-[11px]" disabled={!canAct} onClick={() => act({ type: 'SELL_CARD', card: 'waiver' })}>
+                    우대권 팔기 +{formatMoney(WAIVER_CARD_SELL)}
+                  </button>
+                )}
+                {meP.escapeCards > 0 && (
+                  <button className="btn-ghost px-2 py-1 text-[11px]" disabled={!canAct} onClick={() => act({ type: 'SELL_CARD', card: 'escape' })}>
+                    무전기 팔기 +{formatMoney(ESCAPE_CARD_SELL)}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
         <div className={`relative ${tilt ? 'pt-2 sm:pt-6' : ''}`}>
@@ -758,6 +858,30 @@ export default function GamePage({ gameId }: { gameId: string }) {
               </motion.div>
             ))}
           </AnimatePresence>
+          <AnimatePresence>
+            {st.loanRequest && st.loanRequest.player !== meId && !meP.bankrupt && st.loanRequest.responses[meId] === undefined && !busy && (
+              <motion.div
+                key={st.loanRequest.id}
+                initial={{ y: -20, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                exit={{ y: -20, opacity: 0 }}
+                className="absolute inset-x-0 top-2 z-[67] mx-auto w-[min(92%,360px)] rounded-2xl border border-amber-300/50 bg-ink-900/95 p-3 text-center shadow-panel"
+              >
+                <div className="text-sm">
+                  💳 <b>{nameOf(st, st.loanRequest.player)}</b>님이 은행에서 <b className="text-gold-300">{formatMoney(st.loanRequest.amount)}원</b>을 빌리려고 해요. 동의하나요?
+                </div>
+                <div className="mt-1 text-[11px] text-white/50">한 명이라도 동의하면 대출이 됩니다. (45초 후 자동 취소)</div>
+                <div className="mt-2 flex gap-2">
+                  <button className="btn-green flex-1 py-1.5 text-sm" disabled={sending} onClick={() => act({ type: 'RESPOND_LOAN', accept: true })}>
+                    동의
+                  </button>
+                  <button className="btn-red flex-1 py-1.5 text-sm" disabled={sending} onClick={() => act({ type: 'RESPOND_LOAN', accept: false })}>
+                    반대
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
           <AnimatePresence>{coins > 0 && <motion.div key={coins} className="pointer-events-none absolute inset-0 z-[66]" initial={{ opacity: 1 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><CoinBurst /></motion.div>}</AnimatePresence>
         </div>
         <div className="h-[460px] lg:h-[calc(100vh-90px)] lg:sticky lg:top-[60px]">
@@ -792,7 +916,57 @@ export default function GamePage({ gameId }: { gameId: string }) {
         )}
       </AnimatePresence>
 
-      <TileInfo tile={tileInfo} st={displayState} meId={meId} onClose={() => setTileInfo(null)} canSell={sellable} onSell={(t, part) => act({ type: 'SELL', tile: t, part })} />
+      <TileInfo
+        tile={tileInfo}
+        st={displayState}
+        meId={meId}
+        onClose={() => setTileInfo(null)}
+        canSell={sellable}
+        onSell={(t, part) => act({ type: 'SELL', tile: t, part })}
+        onBuild={(t, kind) => act({ type: 'BUILD', tile: t, kind })}
+      />
+      <BuildModal open={showBuild && canBuildNow(displayState, meId)} onClose={() => setShowBuild(false)} st={displayState} meId={meId} onBuild={(t, kind) => act({ type: 'BUILD', tile: t, kind })} />
+      <Modal open={showLoan} onClose={() => setShowLoan(false)} title="💳 은행 대출">
+        {meP.loan ? (
+          <div className="space-y-3">
+            <div className="rounded-xl bg-white/5 p-3 text-sm">
+              남은 대출 <b className="text-gold-300">{formatMoney(meP.loan.amount)}</b> · {meP.loan.dueRound}라운드까지 갚아야 해요. 기한이 지나면 차례가 시작될 때 강제로 갚게 됩니다.
+            </div>
+            <div className="flex items-center gap-2">
+              <input className="input" type="number" step={0.1} min={0.1} value={loanAmt / 10} onChange={(e) => setLoanAmt(Math.max(1, Math.round(Number(e.target.value) * 10)))} />
+              <span className="text-sm text-white/60">만원</span>
+            </div>
+            <button
+              className="btn-primary w-full"
+              disabled={!canAct || loanAmt > meP.cash}
+              onClick={async () => {
+                if (await act({ type: 'REPAY_LOAN', amount: Math.min(loanAmt, meP.loan!.amount) })) setShowLoan(false);
+              }}
+            >
+              갚기
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-sm text-white/70">
+              게임 중 <b>한 번만</b>, 최대 <b>{formatMoney(LOAN_MAX)}원</b>까지 빌릴 수 있어요. 다른 플레이어 <b>한 명 이상이 동의</b>해야 하고, <b>3라운드 안에</b> 나눠서 또는 한 번에 갚아야 합니다.
+            </p>
+            <div className="flex items-center gap-2">
+              <input className="input" type="number" step={1} min={1} max={100} value={loanAmt / 10} onChange={(e) => setLoanAmt(Math.max(10, Math.min(LOAN_MAX, Math.round(Number(e.target.value) * 10))))} />
+              <span className="text-sm text-white/60">만원</span>
+            </div>
+            <button
+              className="btn-primary w-full"
+              disabled={!canAct}
+              onClick={async () => {
+                if (await act({ type: 'REQUEST_LOAN', amount: loanAmt })) setShowLoan(false);
+              }}
+            >
+              대출 신청 ({formatMoney(loanAmt)}원)
+            </button>
+          </div>
+        )}
+      </Modal>
       <PlayerDetail pid={playerInfo} st={displayState} onClose={() => setPlayerInfo(null)} onTile={(t) => { setPlayerInfo(null); setTileInfo(t); }} />
       <TradeModal open={!!trade} onClose={() => setTrade(null)} st={displayState} meId={meId} initial={trade ?? undefined} onSubmit={tradeSubmit} />
       <Modal open={showSettings} onClose={() => setShowSettings(false)} title="설정">

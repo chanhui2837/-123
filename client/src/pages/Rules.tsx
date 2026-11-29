@@ -2,19 +2,19 @@ import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from '../store';
 import { PageShell } from '../components/ui';
-import { CARDS, FUND_PAY, ISLAND_TURNS, SALARY, SPACE_FEE, START_CASH, TILES, formatMoney, GROUP_COLORS } from '@shared/board';
+import { CARDS, FUND_PAY, ISLAND_TURNS, LOAN_MAX, SALARY, SPACE_FEE, START_CASH, START_CASH_2P, TILES, formatMoney, GROUP_COLORS, GROUP_NAMES } from '@shared/board';
 import { PresetSvg } from '../components/Piece';
 import { sound } from '../sound';
 
 const TUTORIAL = [
-  { icon: '🎲', title: '주사위를 굴려요', text: '내 차례가 되면 화면 가운데의 「주사위 굴리기」를 누르세요. 두 주사위의 합만큼 말이 한 칸씩 이동합니다. 같은 숫자(더블)가 나오면 한 번 더 굴릴 수 있지만, 더블 3번 연속이면 무인도로 갑니다.' },
-  { icon: '🏠', title: '도시를 사요', text: `주인이 없는 도시에 도착하면 살 수 있어요. 처음에는 모두 ${formatMoney(START_CASH)}원을 가지고 시작하고, 출발지를 지날 때마다 월급 ${formatMoney(SALARY)}원을 받습니다.` },
-  { icon: '🏗️', title: '건물을 지어요', text: '내가 가진 도시에 다시 도착하면 별장(최대 2채), 빌딩, 호텔을 지을 수 있어요. 건물이 많을수록 통행료가 크게 올라갑니다. 땅을 산 바로 그 턴에는 지을 수 없어요.' },
-  { icon: '💸', title: '통행료를 내요', text: '다른 사람의 땅에 도착하면 통행료를 자동으로 냅니다. 현금이 모자라면 건물이나 땅을 은행에 반값으로 팔아 갚아야 하고, 그래도 부족하면 파산합니다.' },
-  { icon: '🔑', title: '황금열쇠', text: '황금열쇠 칸에서는 카드를 한 장 뽑아요. 복권 당첨, 세금, 이동, 우대권(통행료 면제), 무인도 탈출권 등 다양한 일이 생깁니다.' },
-  { icon: '🚀', title: '특수 칸', text: `무인도는 ${ISLAND_TURNS}턴 동안 갇히고 더블이 나오면 탈출합니다. 우주여행 칸에 도착하면 다음 차례에 원하는 칸으로 날아갈 수 있어요(비용 ${formatMoney(SPACE_FEE)}원, 컬럼비아호 주인에게). 사회복지기금 접수처에서는 ${formatMoney(FUND_PAY)}원을 내고, 수령처에서는 모인 기금을 모두 가져갑니다.` },
-  { icon: '🤝', title: '거래해요', text: '「거래」 탭에서 다른 플레이어에게 현금과 땅을 섞어 거래를 제안할 수 있어요. 상대는 수락, 거절, 조건 수정을 할 수 있고, 수락되면 자산이 동시에 이전됩니다.' },
-  { icon: '🏆', title: '승리 조건', text: '다른 모든 플레이어가 파산하면 승리! 라운드 제한이 있는 게임은 마지막 라운드가 끝났을 때 총자산(현금 + 땅 + 건물)이 가장 많은 사람이 이깁니다.' },
+  { icon: '🎲', title: '주사위를 굴려요', text: '내 차례가 되면 「주사위 굴리기」를 누르세요. 두 주사위의 합만큼 한 칸씩 이동합니다. 더블이면 한 번 더! 하지만 더블 3번 연속이면 무인도행이에요.' },
+  { icon: '💰', title: '시작 자금과 월급', text: `3~4명이면 ${formatMoney(START_CASH)}원, 2명이면 그 두 배인 ${formatMoney(START_CASH_2P)}원으로 시작해요. 출발지를 지날 때마다 월급 ${formatMoney(SALARY)}원을 받습니다.` },
+  { icon: '🏠', title: '전반전: 땅을 사요', text: '1라운드(전반전)에는 주인 없는 증서를 사기만 해요. 도시는 대지료를 받지만, 제주도·부산·서울과 탈것(콩코드·퀸 엘리자베스·컬럼비아)은 후반전부터 통행료를 받습니다.' },
+  { icon: '🏗️', title: '후반전: 건물을 지어요', text: '2라운드(후반전)부터는 내 차례에 주사위를 굴리기 전, 내 도시 어디에나 별장(1~2채)·빌딩·호텔 중 하나를 지을 수 있어요. 더 큰 건물로 바꾸면 차액만 냅니다.' },
+  { icon: '💸', title: '통행료와 돈 마련', text: '남의 땅에 서면 증서에 적힌 통행료를 냅니다. 돈이 모자라면 건물·증서를 은행에 산 값에 팔거나, 받을 사람에게 증서를 넘기거나(거스름돈 없음), 대출·거래로 마련해요.' },
+  { icon: '🔑', title: '황금열쇠', text: '30장의 카드 중 맨 위 한 장을 뽑아요. 쓴 카드는 맨 아래로 돌아가고, 우대권·무전기는 쓸 때까지 갖고 있다가 팔거나 거래할 수도 있어요.' },
+  { icon: '🚀', title: '특수 칸', text: `무인도는 ${ISLAND_TURNS}턴 갇히고 더블이면 탈출해 다시 굴립니다. 우주여행 칸에 서면 컬럼비아호 주인에게 ${formatMoney(SPACE_FEE)}원(주인 없으면 무료)을 내고, 다음 차례에 원하는 곳으로 가요. 사회복지기금은 ${formatMoney(FUND_PAY)}원을 내고, 수령처에서 모두 가져갑니다.` },
+  { icon: '🏆', title: '승리', text: '모두가 파산하고 혼자 남으면 승리! 라운드 제한이 있으면 마지막 라운드가 끝났을 때 총자산(현금+땅+건물−대출)이 가장 많은 사람이 이깁니다.' },
 ];
 
 export default function Rules() {
@@ -85,100 +85,105 @@ export default function Rules() {
       {tab === 'rules' && (
         <div className="panel space-y-5 p-6 leading-relaxed text-white/85">
           <section>
-            <h3 className="mb-1 font-display text-xl text-gold-300">기본</h3>
+            <h3 className="mb-1 font-display text-xl text-gold-300">준비</h3>
             <ul className="list-disc space-y-1 pl-5">
-              <li>2~4명이 함께 플레이합니다. 순서는 게임 시작 시 무작위로 정해집니다.</li>
-              <li>시작 자금 {formatMoney(START_CASH)}원, 출발지를 지나거나 도착하면 월급 {formatMoney(SALARY)}원.</li>
-              <li>주사위 2개를 굴려 합만큼 이동. 더블이면 한 번 더 (3연속 더블은 무인도행).</li>
+              <li>2~4명. 순서는 무작위로 정해집니다.</li>
+              <li>시작 자금: 3~4명은 1인당 50만원권 3장, 10만원권 10장, 5만·2만·1만·5천·1천원권 각 5장 = <b>{formatMoney(START_CASH)}원</b>. 2명은 두 배인 <b>{formatMoney(START_CASH_2P)}원</b>.</li>
+              <li>증서 29장(도시 23 + 대한민국 3 + 탈것 3), 황금열쇠 30장.</li>
             </ul>
           </section>
           <section>
-            <h3 className="mb-1 font-display text-xl text-gold-300">부동산</h3>
+            <h3 className="mb-1 font-display text-xl text-gold-300">진행</h3>
             <ul className="list-disc space-y-1 pl-5">
-              <li>주인 없는 도시·특수지역에 도착하면 가격을 내고 살 수 있습니다.</li>
-              <li>내 도시에 다시 도착하면 별장(최대 2채), 빌딩 1채, 호텔 1채를 원하는 만큼 함께 지을 수 있습니다.</li>
-              <li>제주도·부산·서울과 콩코드 여객기·퀸 엘리자베스호·컬럼비아호는 건물을 지을 수 없고 고정 통행료를 받습니다.</li>
-              <li>통행료 = 대지료 + 별장 통행료 × 채수 + 빌딩 통행료 + 호텔 통행료.</li>
-              <li>은행에 매각하면 투자 금액의 절반을 돌려받습니다(건물 하나씩 또는 땅 전체).</li>
+              <li>주사위 2개의 합만큼 시계 방향으로 이동. 더블이면 한 번 더 (3연속 더블은 무인도).</li>
+              <li>출발지를 지나거나 도착하면 월급 {formatMoney(SALARY)}원. 단, 황금열쇠 「무인도로 가시오」는 월급 없음.</li>
+              <li>
+                <b>전반전(1라운드)</b>: 증서만 살 수 있어요. 건물은 못 짓고, 건물을 지을 필요가 없는 증서(제주도·부산·서울·탈것)는 통행료를 받지 않으며, 건물 세금 카드도 적용되지 않습니다.
+              </li>
+              <li>
+                <b>후반전(2라운드~)</b>: 자기 차례에 주사위를 굴리기 전, 내 도시 어디에나 건물을 지을 수 있어요. (방장 설정에서 전·후반 구분을 끌 수도 있어요)
+              </li>
+            </ul>
+          </section>
+          <section>
+            <h3 className="mb-1 font-display text-xl text-gold-300">건물과 통행료</h3>
+            <ul className="list-disc space-y-1 pl-5">
+              <li>한 땅에는 별장(1~2채)·빌딩·호텔 중 한 가지만. 증서에 적힌 대로 대지료 / 별장 1채 / 별장 2채 / 빌딩 / 호텔 중 하나의 통행료를 받습니다.</li>
+              <li>건축비는 지역마다 같아요: 아시아·아프리카 별장 5만·빌딩 15만·호텔 25만, 유럽·북미 10·30·50만, 남미·태평양 15·45·75만, 대도시 20·60·100만.</li>
+              <li>더 큰 건물로 바꾸면 기존 건물값은 은행이 돌려주므로 차액만 냅니다.</li>
+              <li>건물·증서를 은행에 팔면 산 값을 그대로 돌려받습니다. (황금열쇠 「반액대매출」만 반값)</li>
             </ul>
           </section>
           <section>
             <h3 className="mb-1 font-display text-xl text-gold-300">특수 칸</h3>
             <ul className="list-disc space-y-1 pl-5">
-              <li>무인도: {ISLAND_TURNS}턴 동안 갇힘. 매 턴 주사위를 굴려 더블이면 탈출(추가 굴림 없음). 무인도 탈출권으로 즉시 탈출 가능.</li>
-              <li>우주여행: 도착한 다음 차례에 원하는 칸으로 이동. 비용 {formatMoney(SPACE_FEE)}원은 컬럼비아호 주인에게(주인이 없으면 은행에). 원하지 않으면 그냥 주사위를 굴릴 수 있습니다.</li>
-              <li>사회복지기금 접수처: {formatMoney(FUND_PAY)}원을 기금에 냄. 수령처: 쌓인 기금 전액을 받음.</li>
-              <li>황금열쇠: 카드를 뽑아 효과를 즉시 적용. 우대권·무인도 탈출권은 보관했다가 사용합니다.</li>
+              <li>무인도: {ISLAND_TURNS}턴 동안 갇힘. 차례마다 굴려 더블이면 탈출하고, 다시 굴려 이동합니다. 특수무전기로 즉시 탈출 가능.</li>
+              <li>우주여행: 도착하면 더블과 상관없이 차례가 끝나요. 컬럼비아호 주인에게 탑승료 {formatMoney(SPACE_FEE)}원(주인이 없으면 무료). 다음 차례에 원하는 칸으로 이동하며, 출발지를 지나면 월급을 받습니다.</li>
+              <li>컬럼비아호 증서 자체에 도착하면 통행료 40만원.</li>
+              <li>사회복지기금 접수처: {formatMoney(FUND_PAY)}원 기부. 수령처: 쌓인 기금 전부를 받음.</li>
             </ul>
           </section>
           <section>
-            <h3 className="mb-1 font-display text-xl text-gold-300">돈이 부족할 때 · 파산</h3>
+            <h3 className="mb-1 font-display text-xl text-gold-300">돈이 부족할 때 · 대출 · 파산</h3>
             <ul className="list-disc space-y-1 pl-5">
-              <li>내야 할 돈이 현금보다 많으면 건물·땅을 은행에 팔거나 거래로 돈을 마련해 지불합니다.</li>
-              <li>모든 자산을 팔아도 부족하면 파산. 남은 현금은 채권자에게 가고 부동산은 은행으로 돌아갑니다.</li>
-              <li>다른 플레이어의 황금열쇠(생일 축하 등)로 돈을 내야 할 때 현금이 부족하면 자동으로 매각됩니다.</li>
+              <li>건물·증서·보관 카드(우대권 30만, 무전기 20만)를 은행에 팔아 마련할 수 있어요.</li>
+              <li>통행료라면 받을 사람에게 증서(건물 포함)를 넘겨 정리할 수도 있어요. 증서 가치가 더 커도 거스름돈은 없습니다.</li>
+              <li>대출: 게임 중 한 번, 최대 {formatMoney(LOAN_MAX)}원. 다른 플레이어 한 명 이상의 동의가 필요하고, 3라운드 안에 나눠서 또는 한 번에 갚아야 해요. 기한을 넘기면 차례가 시작될 때 강제로 갚습니다.</li>
+              <li>모든 방법으로도 못 갚으면 파산. 남은 현금은 받을 사람에게, 증서는 은행으로 돌아갑니다.</li>
             </ul>
           </section>
           <section>
-            <h3 className="mb-1 font-display text-xl text-gold-300">거래</h3>
+            <h3 className="mb-1 font-display text-xl text-gold-300">거래와 종료</h3>
             <ul className="list-disc space-y-1 pl-5">
-              <li>게임 중 언제든 현금·부동산(건물 포함)을 섞어 제안할 수 있습니다.</li>
-              <li>받은 사람은 수락·거절·조건 수정이 가능하고, 보낸 사람은 취소할 수 있습니다.</li>
-              <li>수락 순간 서버가 조건을 다시 검증하고, 모든 자산을 동시에 이전합니다.</li>
+              <li>현금·증서(건물 포함)·우대권·무전기를 섞어 언제든 거래를 제안할 수 있어요. 수락·거절·조건 수정·취소가 가능하고, 수락하면 서버가 다시 확인한 뒤 한꺼번에 넘어갑니다.</li>
+              <li>최후의 1인이 승리. 라운드 제한 게임은 마지막 라운드 종료 시 총자산 1위가 승리합니다.</li>
             </ul>
           </section>
-          <section>
-            <h3 className="mb-1 font-display text-xl text-gold-300">게임 종료</h3>
-            <ul className="list-disc space-y-1 pl-5">
-              <li>최후의 1인이 남으면 승리. 라운드 제한 게임은 마지막 라운드 종료 시 총자산 1위가 승리합니다.</li>
-              <li>턴 제한 시간이 지나거나 연결이 끊긴 플레이어는 자동으로 진행됩니다(구매·건설은 하지 않음).</li>
-            </ul>
-          </section>
-          <p className="text-xs text-white/40">※ 이 게임은 1982년 국산 보드게임의 규칙 구조를 참고해 독자적인 그래픽·음향으로 만든 팬 게임입니다. 금액 수치는 게임 밸런스에 맞게 조정되었습니다.</p>
+          <p className="text-xs text-white/40">
+            ※ 금액표·카드·규칙은 씨앗사 부루마불(구판, 대형판 29개 증서) 규칙서와 증서를 정리한 자료를 따랐고, 그래픽·음향은 직접 만들었습니다. 규칙서에 없는 부분(장기자랑 상금 5만원, 땅만 은행에 팔 때의 값, 전·후반전을 1·2라운드로 나눈 것)은 게임에 맞게 정했습니다.
+          </p>
         </div>
       )}
 
       {tab === 'board' && (
         <div className="panel overflow-x-auto p-4">
-          <table className="w-full min-w-[640px] text-sm">
+          <table className="w-full min-w-[720px] text-sm">
             <thead className="text-white/50">
               <tr className="border-b border-white/10 text-left">
-                <th className="p-2">도시</th>
-                <th className="p-2 text-right">가격</th>
+                <th className="p-2">증서</th>
+                <th className="p-2 text-right">땅값</th>
+                <th className="p-2 text-right">건축비 (별장/빌딩/호텔)</th>
                 <th className="p-2 text-right">대지료</th>
-                <th className="p-2 text-right">별장(건설/통행)</th>
+                <th className="p-2 text-right">별장1</th>
+                <th className="p-2 text-right">별장2</th>
                 <th className="p-2 text-right">빌딩</th>
                 <th className="p-2 text-right">호텔</th>
-                <th className="p-2 text-right">최대 통행료</th>
               </tr>
             </thead>
             <tbody>
               {cities.map((t) => (
                 <tr key={t.index} className="border-b border-white/5">
                   <td className="p-2 font-bold">
-                    <span className="mr-2 inline-block h-3 w-3 rounded-sm align-middle" style={{ background: GROUP_COLORS[t.group!] }} />
+                    <span className="mr-2 inline-block h-3 w-3 rounded-sm align-middle" style={{ background: GROUP_COLORS[t.group!] }} title={GROUP_NAMES[t.group!]} />
                     {t.name} <span className="text-xs text-white/40">{t.region}</span>
                   </td>
                   <td className="p-2 text-right">{formatMoney(t.price!)}</td>
+                  <td className="p-2 text-right text-white/70">
+                    {formatMoney(t.villaCost!)} / {formatMoney(t.buildingCost!)} / {formatMoney(t.hotelCost!)}
+                  </td>
                   <td className="p-2 text-right">{formatMoney(t.landToll!)}</td>
-                  <td className="p-2 text-right">
-                    {formatMoney(t.villaCost!)} / {formatMoney(t.villaToll!)}
-                  </td>
-                  <td className="p-2 text-right">
-                    {formatMoney(t.buildingCost!)} / {formatMoney(t.buildingToll!)}
-                  </td>
-                  <td className="p-2 text-right">
-                    {formatMoney(t.hotelCost!)} / {formatMoney(t.hotelToll!)}
-                  </td>
-                  <td className="p-2 text-right text-gold-300">{formatMoney(t.landToll! + 2 * t.villaToll! + t.buildingToll! + t.hotelToll!)}</td>
+                  <td className="p-2 text-right">{formatMoney(t.villa1Toll!)}</td>
+                  <td className="p-2 text-right">{formatMoney(t.villa2Toll!)}</td>
+                  <td className="p-2 text-right">{formatMoney(t.buildingToll!)}</td>
+                  <td className="p-2 text-right text-gold-300">{formatMoney(t.hotelToll!)}</td>
                 </tr>
               ))}
               {specials.map((t) => (
                 <tr key={t.index} className="border-b border-white/5">
                   <td className="p-2 font-bold">⭐ {t.name}</td>
                   <td className="p-2 text-right">{formatMoney(t.price!)}</td>
-                  <td className="p-2 text-right" colSpan={4}>
-                    고정 통행료 (건물 없음)
+                  <td className="p-2 text-right text-white/40" colSpan={5}>
+                    건물 없음 · 후반전부터 통행료{t.index === 32 ? ' · 우주여행 탑승료 20만도 받음' : ''}
                   </td>
                   <td className="p-2 text-right text-gold-300">{formatMoney(t.toll!)}</td>
                 </tr>

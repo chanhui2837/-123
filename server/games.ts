@@ -5,6 +5,7 @@ import {
   applyAction,
   createGame,
   estimateAnimMs,
+  expireLoanRequest,
   forceTimeoutAction,
   playerById,
   totalAssets,
@@ -12,18 +13,20 @@ import {
   type Rng,
 } from '../shared/engine.js';
 import type { GameAction, GameEvent, GameSettings, GameState } from '../shared/types.js';
-import { botDecide, botEvaluateTrade, botProposeTrade } from './bot.js';
+import { botDecide, botEvaluateLoan, botEvaluateTrade, botProposeTrade } from './bot.js';
 import type { Repo } from './db.js';
 
 /** 주사위·셔플은 서버의 암호학적 난수로만 결정 */
 export const secureRng: Rng = (n) => crypto.randomInt(0, n);
 
-const TURN_ACTIONS = new Set(['ROLL', 'USE_ESCAPE', 'BUY', 'PASS', 'BUILD', 'USE_WAIVER', 'SPACE_TRAVEL', 'SELL', 'PAY_DEBT', 'BANKRUPT']);
+const TURN_ACTIONS = new Set(['ROLL', 'USE_ESCAPE', 'BUY', 'PASS', 'BUILD', 'USE_WAIVER', 'SPACE_TRAVEL', 'SELL', 'SELL_CARD', 'GIVE_DEED', 'REQUEST_LOAN', 'REPAY_LOAN', 'PAY_DEBT', 'BANKRUPT']);
 
 interface LiveGame {
   state: GameState;
   turnTimer?: NodeJS.Timeout;
   botTimer?: NodeJS.Timeout;
+  loanTimer?: NodeJS.Timeout;
+  loanBotTimers: Map<string, NodeJS.Timeout>;
   tradeTimers: Map<string, NodeJS.Timeout>;
   lock: Promise<unknown>;
   seen: Map<string, number>; // clientActionId -> 시간
@@ -62,6 +65,8 @@ export class GameManager {
     if (cached) return cached;
     const doc = await this.repo.loadGame(id);
     if (!doc) return null;
+    // 원작 금액표(천원 단위) 적용 전 버전의 게임은 복원하지 않음
+    if (!doc.state.heldCards) return null;
     // 동시 로드 경쟁 방지
     const again = this.live.get(id);
     if (again) return again;
@@ -71,6 +76,7 @@ export class GameManager {
     const g: LiveGame = {
       state: st,
       tradeTimers: new Map(),
+      loanBotTimers: new Map(),
       lock: Promise.resolve(),
       seen: new Map(),
       presence: new Map(),
@@ -83,12 +89,13 @@ export class GameManager {
     return g;
   }
 
-  async create(players: NewPlayer[], settings: GameSettings, mode: GameState['mode'], partyName?: string) {
+  async create(players: NewPlayer[], settings: Partial<GameSettings> & { maxRounds: number; turnTimeoutSec: number }, mode: GameState['mode'], partyName?: string) {
     const id = crypto.randomUUID();
     const st = createGame(id, players, settings, mode, secureRng, partyName);
     const g: LiveGame = {
       state: st,
       tradeTimers: new Map(),
+      loanBotTimers: new Map(),
       lock: Promise.resolve(),
       seen: new Map(),
       presence: new Map(),
@@ -269,6 +276,40 @@ export class GameManager {
       g.tradeTimers.set(tr.id, t);
     }
 
+    // 대출 신청: 봇은 판단해서 응답, 45초가 지나면 자동 취소
+    clearTimeout(g.loanTimer);
+    const lr = st.loanRequest;
+    if (lr) {
+      for (const p of st.players) {
+        if (!p.isBot || p.bankrupt || p.id === lr.player || lr.responses[p.id] !== undefined) continue;
+        const key = `${lr.id}:${p.id}`;
+        if (g.loanBotTimers.has(key)) continue;
+        g.loanBotTimers.set(
+          key,
+          setTimeout(() => {
+            this.withLock(g, async () => {
+              const cur = g.state.loanRequest;
+              if (!cur || cur.id !== lr.id || cur.responses[p.id] !== undefined) return;
+              const accept = botEvaluateLoan(g.state, p.id, cur);
+              this.botChat(g, p.id, accept ? '대출 찬성합니다 👍' : '대출은 반대예요 🙅');
+              await this.applyAndBroadcast(g, p.id, { type: 'RESPOND_LOAN', accept });
+            }).catch((e) => this.err('botLoan', e));
+          }, 1500 + anim + secureRng(1500)),
+        );
+      }
+      const left = Math.max(1000, 45_000 - (Date.now() - lr.createdAt));
+      g.loanTimer = setTimeout(() => {
+        this.withLock(g, async () => {
+          const r = expireLoanRequest(g.state, 44_000);
+          if (!r) return;
+          g.state = r.state;
+          await this.persist(g).catch((e) => this.err('persist', e));
+          this.io.to(this.room(g.state.id)).emit('game:update', { state: publicState(g.state), events: r.events });
+          this.schedule(g, r.events);
+        }).catch((e) => this.err('loanExpire', e));
+      }, left);
+    }
+
     const cur = st.players[st.current];
     if (cur.isBot) {
       if (!active) return; // 지켜보는 사람이 없으면 일시정지 (이어하기 시 재개)
@@ -305,7 +346,10 @@ export class GameManager {
         const now = g.state.players[g.state.current];
         if (now.id !== cur.id) return;
         const a = forceTimeoutAction(g.state);
-        if (!a) return;
+        if (!a) {
+          this.schedule(g, []);
+          return;
+        }
         g.state.log.push({ t: Date.now(), text: `⏰ ${now.name}님의 시간이 초과되어 자동으로 진행합니다.`, kind: 'system', player: now.id });
         await this.applyAndBroadcast(g, now.id, a);
       }).catch((e) => this.err('timeout', e));
@@ -351,7 +395,9 @@ export class GameManager {
       if (g.presence.size === 0 && g.lastTouched < cut) {
         clearTimeout(g.turnTimer);
         clearTimeout(g.botTimer);
+        clearTimeout(g.loanTimer);
         for (const t of g.tradeTimers.values()) clearTimeout(t);
+        for (const t of g.loanBotTimers.values()) clearTimeout(t);
         this.withLock(g, () => this.persist(g))
           .catch((e) => this.err('evict', e))
           .finally(() => this.live.delete(id));

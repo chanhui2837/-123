@@ -293,6 +293,21 @@ export default function Lobby() {
   );
 }
 
+export function HalvesSelect({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div>
+      <div className="grid grid-cols-2 gap-1.5">
+        {[true, false].map((v) => (
+          <button key={String(v)} type="button" className={`rounded-lg py-2 text-sm font-bold ${value === v ? 'bg-gold-500 text-ink-950' : 'bg-white/5 text-white/70 hover:bg-white/10'}`} onClick={() => onChange(v)}>
+            {v ? '정식 (전·후반 구분)' : '간단 (처음부터 건설)'}
+          </button>
+        ))}
+      </div>
+      <p className="mt-1 text-xs text-white/40">정식 규칙: 1라운드는 땅만 사고, 건물·특수 증서 통행료·건물 세금은 2라운드부터.</p>
+    </div>
+  );
+}
+
 export function RoundSelect({ value, onChange }: { value: number; onChange: (v: number) => void }) {
   return (
     <div className="grid grid-cols-5 gap-1.5">
@@ -319,11 +334,12 @@ function CreatePartyModal({ open, onClose }: { open: boolean; onClose: () => voi
   const [maxPlayers, setMax] = useState(4);
   const [maxRounds, setRounds] = useState(20);
   const [turnTimeoutSec, setTimeoutSec] = useState(60);
+  const [halves, setHalves] = useState(true);
   const [busy, setBusy] = useState(false);
   async function create() {
     setBusy(true);
     try {
-      await emit('party:create', { name: name || `${me?.nickname}님의 파티`, isPublic, password, maxPlayers, maxRounds, turnTimeoutSec });
+      await emit('party:create', { name: name || `${me?.nickname}님의 파티`, isPublic, password, maxPlayers, maxRounds, turnTimeoutSec, halves });
       go({ name: 'party' });
     } catch (e: any) {
       toast({ kind: 'error', text: e.message });
@@ -376,6 +392,10 @@ function CreatePartyModal({ open, onClose }: { open: boolean; onClose: () => voi
               </button>
             ))}
           </div>
+        </div>
+        <div>
+          <label className="label">규칙</label>
+          <HalvesSelect value={halves} onChange={setHalves} />
         </div>
         <button className="btn-primary w-full py-3" onClick={create} disabled={busy}>
           {busy ? <Spinner /> : '파티 만들기'}
@@ -470,6 +490,7 @@ function BotModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [levels, setLevels] = useState<string[]>(['normal', 'normal', 'normal']);
   const [count, setCount] = useState(3);
   const [rounds, setRounds] = useState(20);
+  const [halves, setHalves] = useState(true);
   const [busy, setBusy] = useState(false);
   const bots = [
     { name: '알파봇', piece: 'robot' },
@@ -479,7 +500,7 @@ function BotModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   async function start() {
     setBusy(true);
     try {
-      const r = await emit<{ gameId: string }>('bot:start', { bots: count, levels, maxRounds: rounds });
+      const r = await emit<{ gameId: string }>('bot:start', { bots: count, levels, maxRounds: rounds, halves });
       go({ name: 'game', id: r.gameId });
     } catch (e: any) {
       toast({ kind: 'error', text: e.message });
@@ -523,6 +544,10 @@ function BotModal({ open, onClose }: { open: boolean; onClose: () => void }) {
         <div>
           <label className="label">라운드 수</label>
           <RoundSelect value={rounds} onChange={setRounds} />
+        </div>
+        <div>
+          <label className="label">규칙</label>
+          <HalvesSelect value={halves} onChange={setHalves} />
         </div>
         <button className="btn-primary w-full py-3 text-lg" onClick={start} disabled={busy}>
           {busy ? <Spinner /> : '게임 시작!'}

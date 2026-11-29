@@ -1,15 +1,14 @@
-import { TILES, SALARY, START_CASH, ISLAND_INDEX, SPACE_INDEX, COLUMBIA_INDEX } from '../shared/board.js';
+import { TILES, SALARY, START_CASH, START_CASH_2P, ISLAND_INDEX, SPACE_INDEX, COLUMBIA_INDEX, SEOUL_INDEX, JEJU_INDEX, CARDS, LOAN_ROUNDS } from '../shared/board.js';
 import { applyAction, createGame, tollFor, ownedTiles, totalAssets, type Rng } from '../shared/engine.js';
 import type { GameAction, GameState } from '../shared/types.js';
-import { botDecide, botEvaluateTrade, botProposeTrade } from '../server/bot.js';
+import { botDecide, botEvaluateLoan, botEvaluateTrade, botProposeTrade } from '../server/bot.js';
 
 let passed = 0;
 let failed = 0;
 export const results: string[] = [];
 function check(name: string, cond: boolean, extra = '') {
-  if (cond) {
-    passed++;
-  } else {
+  if (cond) passed++;
+  else {
     failed++;
     results.push(`❌ ${name} ${extra}`);
   }
@@ -17,22 +16,16 @@ function check(name: string, cond: boolean, extra = '') {
 
 function seqRng(values: number[]): Rng {
   let i = 0;
-  return (n) => {
-    const v = values[i % values.length];
-    i++;
-    return Math.min(n - 1, v);
-  };
+  return (n) => Math.min(n - 1, values[i++ % values.length]);
 }
+const dice = (a: number, b: number) => seqRng([a - 1, b - 1]);
 
-const settings = { maxRounds: 0, turnTimeoutSec: 60 };
-function twoPlayer(): GameState {
-  // 셔플 고정: rng가 항상 0을 반환하면 순서는 [B, A]가 된다 -> 직접 순서 재정렬
+const settings = { maxRounds: 0, turnTimeoutSec: 60, halves: true };
+function game(n = 2): GameState {
+  const ids = ['A', 'B', 'C', 'D'].slice(0, n);
   const st = createGame(
     'g1',
-    [
-      { id: 'A', userId: 'uA', name: 'A', isBot: false, piece: { kind: 'preset', id: 'car' } },
-      { id: 'B', userId: 'uB', name: 'B', isBot: false, piece: { kind: 'preset', id: 'ship' } },
-    ],
+    ids.map((id) => ({ id, userId: `u${id}`, name: id, isBot: false, piece: { kind: 'preset' as const, id: 'car' } })),
     settings,
     'party',
   );
@@ -40,201 +33,253 @@ function twoPlayer(): GameState {
   st.current = 0;
   return st;
 }
-// 주사위 값 a,b를 만드는 rng (rng(6)+1)
-const dice = (a: number, b: number) => seqRng([a - 1, b - 1]);
-
-function act(st: GameState, who: string, a: GameAction, rng?: Rng) {
-  const r = applyAction(st, who, a, rng);
-  return r;
-}
+const act = (st: GameState, who: string, a: GameAction, rng?: Rng) => applyAction(st, who, a, rng);
+const P = (st: GameState, id: string) => st.players.find((p) => p.id === id)!;
+const own = (st: GameState, tile: number, owner: string, extra: Partial<{ villas: number; building: boolean; hotel: boolean }> = {}) =>
+  (st.props[String(tile)] = { owner, villas: 0, building: false, hotel: false, boughtTurn: 0, ...extra });
 
 export function runEngineTests() {
-  // 1. 차례가 아닌 사람은 굴릴 수 없다
+  // 시작 자금
+  check('2인 시작 자금 586만', game(2).players.every((p) => p.cash === START_CASH_2P) && START_CASH_2P === 5860);
+  check('3~4인 시작 자금 293만', game(4).players.every((p) => p.cash === START_CASH) && START_CASH === 2930);
+  check('황금열쇠 30장', CARDS.length === 30 && game().deck.length === 30);
+  check('증서 29개', TILES.filter((t) => t.kind === 'city' || t.kind === 'special').length === 29);
+  check('원작 금액 예시: 타이베이 대지료 2천·호텔 25만', TILES[1].landToll === 2 && TILES[1].hotelToll === 250);
+  check('원작 금액 예시: 뉴욕 호텔 150만, 서울 통행료 200만', TILES[37].hotelToll === 1500 && TILES[SEOUL_INDEX].toll === 2000);
+
+  // 1. 차례 검증
   {
-    const st = twoPlayer();
+    const st = game();
     const r = act(st, 'B', { type: 'ROLL' });
-    check('차례 아닌 굴리기 거부', !r.ok);
-    check('거부 시 상태 불변', r.state === st && st.version === 1);
+    check('차례 아닌 굴리기 거부', !r.ok && r.state === st);
   }
-  // 2. 주사위 결과와 이동 일치, 구매
+  // 2. 주사위·이동·구매·통행료
   {
-    let st = twoPlayer();
-    let r = act(st, 'A', { type: 'ROLL' }, dice(1, 2)); // 3칸 -> 베이징
-    check('굴리기 성공', r.ok);
+    let st = game();
+    let r = act(st, 'A', { type: 'ROLL' }, dice(1, 2)); // 3칸 홍콩
     st = r.state;
-    check('주사위 결과 저장', st.dice?.[0] === 1 && st.dice?.[1] === 2);
-    check('이동 위치 = 주사위 합', st.players[0].pos === 3);
+    check('이동 = 주사위 합', P(st, 'A').pos === 3 && st.dice?.join() === '1,2');
     const mv = r.events.find((e) => e.type === 'move');
-    check('이동 경로 칸별', mv?.type === 'move' && mv.path.join(',') === '1,2,3');
+    check('칸마다 이동 경로', mv?.type === 'move' && mv.path.join() === '1,2,3');
     check('구매 단계', st.phase === 'buy');
-    // 같은 요청 두 번 (중복 굴리기) 거부
-    const dup = act(st, 'A', { type: 'ROLL' });
-    check('구매 단계에서 굴리기 거부', !dup.ok);
-    r = act(st, 'A', { type: 'BUY' });
-    check('구매 성공', r.ok);
-    st = r.state;
-    check('소유권 반영', st.props['3']?.owner === 'A');
-    check('구매 비용 차감', st.players[0].cash === START_CASH - TILES[3].price!);
-    check('턴 넘어감', st.current === 1 && st.phase === 'roll');
-    const again = act(st, 'A', { type: 'BUY' });
-    check('중복 구매 거부', !again.ok);
-    // B가 3칸 이동 -> A 땅 통행료
-    r = act(st, 'B', { type: 'ROLL' }, dice(1, 2));
-    st = r.state;
-    const toll = tollFor(3, st.props['3']);
-    check('통행료 계산', toll === TILES[3].landToll);
-    check('통행료 지불', st.players[1].cash === START_CASH - toll && st.players[0].cash === START_CASH - TILES[3].price! + toll);
-    // A 다시 베이징 도착은 불가하니 건설 확인을 위해 위치 조정
-    st.players[0].pos = 0;
-    r = act(st, 'A', { type: 'ROLL' }, dice(1, 2));
-    st = r.state;
-    check('자기 땅 도착 시 건설 단계', st.phase === 'build', st.phase);
-    const tooMany = act(st, 'A', { type: 'BUILD', villas: 3, building: false, hotel: false });
-    check('별장 3채 거부', !tooMany.ok);
-    r = act(st, 'A', { type: 'BUILD', villas: 2, building: true, hotel: false });
-    check('건설 성공', r.ok, r.error);
-    st = r.state;
-    const o = st.props['3'];
-    check('건물 반영', o.villas === 2 && o.building && !o.hotel);
-    check(
-      '건물 포함 통행료',
-      tollFor(3, o) === TILES[3].landToll! + 2 * TILES[3].villaToll! + TILES[3].buildingToll!,
-    );
-  }
-  // 3. 출발지 통과 월급
-  {
-    let st = twoPlayer();
-    st.players[0].pos = 36;
-    const r = act(st, 'A', { type: 'ROLL' }, dice(3, 4)); // 36+7 = 43 -> 3
-    st = r.state;
-    check('출발 통과 월급', st.players[0].cash === START_CASH + SALARY, String(st.players[0].cash));
-  }
-  // 4. 더블 시 한 번 더, 3연속 더블 무인도
-  {
-    let st = twoPlayer();
-    let r = act(st, 'A', { type: 'ROLL' }, dice(1, 1)); // 2칸 황금열쇠 -> 카드 영향 피하려 위치 조정
-    st = r.state;
-    if (st.phase === 'buy' || st.phase === 'build') st = act(st, 'A', { type: 'PASS' }).state;
-    check('더블 후 같은 사람 차례', st.current === 0 && st.phase === 'roll', `${st.current} ${st.phase}`);
-    st.players[0].pos = 0;
-    st.players[0].doubles = 2;
-    r = act(st, 'A', { type: 'ROLL' }, dice(2, 2));
-    st = r.state;
-    check('3연속 더블 무인도', st.players[0].pos === ISLAND_INDEX && st.players[0].islandTurns === 3);
-    check('무인도 후 턴 넘어감', st.current === 1);
-  }
-  // 5. 무인도 탈출
-  {
-    let st = twoPlayer();
-    st.players[0].pos = ISLAND_INDEX;
-    st.players[0].islandTurns = 3;
-    let r = act(st, 'A', { type: 'ROLL' }, dice(1, 2));
-    st = r.state;
-    check('무인도 실패 시 그대로', st.players[0].pos === ISLAND_INDEX && st.players[0].islandTurns === 2 && st.current === 1);
-    st.current = 0;
-    st.phase = 'roll';
-    r = act(st, 'A', { type: 'ROLL' }, dice(3, 3));
-    st = r.state;
-    check('더블로 탈출 후 이동', st.players[0].pos === 16 && st.players[0].islandTurns === 0);
-    if (st.phase === 'buy') st = act(st, 'A', { type: 'PASS' }).state;
-    check('탈출 더블은 재굴림 없음', st.current === 1, `${st.current}`);
-  }
-  // 6. 우주여행
-  {
-    let st = twoPlayer();
-    st.players[0].pos = SPACE_INDEX - 2;
-    st.props[String(COLUMBIA_INDEX)] = { owner: 'B', villas: 0, building: false, hotel: false, boughtTurn: 0 };
-    let r = act(st, 'A', { type: 'ROLL' }, dice(1, 1)); // 더블로 우주여행 도착 → 턴 종료
-    st = r.state;
-    check('우주여행 도착 후 턴 종료', st.current === 1 && st.players[0].spaceTravel);
+    check('구매 단계에서 굴리기 거부', !act(st, 'A', { type: 'ROLL' }).ok);
+    st = act(st, 'A', { type: 'BUY' }).state;
+    check('소유권·비용', st.props['3']?.owner === 'A' && P(st, 'A').cash === START_CASH_2P - 80);
+    check('중복 구매 거부', !act(st, 'A', { type: 'BUY' }).ok);
     st = act(st, 'B', { type: 'ROLL' }, dice(1, 2)).state;
-    if (st.phase !== 'roll' && st.phase !== 'space') st = act(st, 'B', { type: 'PASS' }).state;
-    check('우주여행 단계', st.current === 0 && st.phase === 'space', `${st.current} ${st.phase}`);
-    const bCash = st.players[1].cash;
-    const aCash = st.players[0].cash;
-    r = act(st, 'A', { type: 'SPACE_TRAVEL', target: 1 });
-    check('우주여행 성공', r.ok, r.error);
-    st = r.state;
-    check('우주여행 위치', st.players[0].pos === 1);
-    check('컬럼비아 소유자에게 비용', st.players[1].cash === bCash + 20);
-    check('출발 통과 월급 포함', st.players[0].cash === aCash - 20 + SALARY);
+    check('대지료 4천원', P(st, 'B').cash === START_CASH_2P - 4 && P(st, 'A').cash === START_CASH_2P - 80 + 4);
   }
-  // 7. 거래: 동시 이전, 중복 수락 방지, 조건 변경 시 무효
+  // 3. 건설 (전반전 불가, 후반전 굴리기 전 어디서나, 한 종류)
   {
-    let st = twoPlayer();
-    st.props['1'] = { owner: 'A', villas: 1, building: false, hotel: false, boughtTurn: 0 };
-    st.props['6'] = { owner: 'B', villas: 0, building: false, hotel: false, boughtTurn: 0 };
-    let r = act(st, 'A', { type: 'PROPOSE_TRADE', to: 'B', offerCash: 10, offerTiles: [1], requestCash: 0, requestTiles: [6] });
+    let st = game();
+    own(st, 3, 'A');
+    check('전반전 건설 거부', !act(st, 'A', { type: 'BUILD', tile: 3, kind: 'villa' }).ok);
+    st.round = 2;
+    let r = act(st, 'A', { type: 'BUILD', tile: 3, kind: 'villa' });
+    check('후반전 별장 건설', r.ok && r.state.props['3'].villas === 1 && P(r.state, 'A').cash === START_CASH_2P - 50, r.error);
+    st = r.state;
+    st = act(st, 'A', { type: 'BUILD', tile: 3, kind: 'villa' }).state;
+    check('별장 2채 통행료 6만', tollFor(3, st.props['3']) === 60);
+    check('별장 3채 거부', !act(st, 'A', { type: 'BUILD', tile: 3, kind: 'villa' }).ok);
+    const before = P(st, 'A').cash;
+    r = act(st, 'A', { type: 'BUILD', tile: 3, kind: 'building' });
+    check('빌딩으로 교체: 차액만 냄', r.ok && P(r.state, 'A').cash === before - (150 - 100) && r.state.props['3'].villas === 0 && r.state.props['3'].building, r.error);
+    st = r.state;
+    check('빌딩 통행료 18만', tollFor(3, st.props['3']) === 180);
+    check('빌딩 위에 별장 거부', !act(st, 'A', { type: 'BUILD', tile: 3, kind: 'villa' }).ok);
+    st = act(st, 'A', { type: 'BUILD', tile: 3, kind: 'hotel' }).state;
+    check('호텔 통행료 45만', tollFor(3, st.props['3']) === 450 && !st.props['3'].building);
+    own(st, JEJU_INDEX, 'A');
+    check('특수 증서 건설 거부', !act(st, 'A', { type: 'BUILD', tile: JEJU_INDEX, kind: 'villa' }).ok);
+    check('남의 차례 건설 거부', !act(st, 'B', { type: 'BUILD', tile: 3, kind: 'villa' }).ok);
+    const sold = act(st, 'A', { type: 'SELL', tile: 3, part: 'hotel' });
+    check('호텔 매각 = 산 값', sold.ok && P(sold.state, 'A').cash === P(st, 'A').cash + 250);
+  }
+  // 4. 전반전 특수 증서 통행료 없음
+  {
+    let st = game();
+    own(st, JEJU_INDEX, 'B');
+    st = act(st, 'A', { type: 'ROLL' }, dice(2, 3)).state;
+    check('전반전 제주도 통행료 없음', P(st, 'A').cash === START_CASH_2P);
+    st = game();
+    own(st, JEJU_INDEX, 'B');
+    st.round = 2;
+    st = act(st, 'A', { type: 'ROLL' }, dice(2, 3)).state;
+    check('후반전 제주도 통행료 30만', P(st, 'A').cash === START_CASH_2P - 300);
+  }
+  // 5. 월급
+  {
+    let st = game();
+    P(st, 'A').pos = 36;
+    st = act(st, 'A', { type: 'ROLL' }, dice(3, 4)).state;
+    check('출발 통과 월급 20만', P(st, 'A').cash === START_CASH_2P + SALARY);
+  }
+  // 6. 더블
+  {
+    let st = game();
+    P(st, 'A').pos = 20;
+    st = act(st, 'A', { type: 'ROLL' }, dice(1, 1)).state; // 22 황금열쇠 → 카드 영향 피하려 덱 맨 위를 노후연금으로
+    st = game();
+    st.deck = [4, ...st.deck.filter((c) => c !== 4)];
+    P(st, 'A').pos = 0;
+    st = act(st, 'A', { type: 'ROLL' }, dice(1, 1)).state; // 2 황금열쇠 노후연금
+    check('황금열쇠 노후연금 5만', P(st, 'A').cash === START_CASH_2P + 50);
+    check('사용한 카드는 덱 맨 아래로', st.deck[st.deck.length - 1] === 4 && st.deck.length === 30);
+    check('더블이면 한 번 더', st.current === 0 && st.phase === 'roll');
+    P(st, 'A').doubles = 2;
+    P(st, 'A').pos = 0;
+    st = act(st, 'A', { type: 'ROLL' }, dice(2, 2)).state;
+    check('3연속 더블 무인도', P(st, 'A').pos === ISLAND_INDEX && P(st, 'A').islandTurns === 3 && st.current === 1);
+  }
+  // 7. 무인도: 더블로 탈출 후 다시 굴려 이동
+  {
+    let st = game();
+    P(st, 'A').pos = ISLAND_INDEX;
+    P(st, 'A').islandTurns = 3;
+    st = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
+    check('무인도 실패', P(st, 'A').pos === ISLAND_INDEX && P(st, 'A').islandTurns === 2 && st.current === 1);
+    st.current = 0;
+    st = act(st, 'A', { type: 'ROLL' }, dice(3, 3)).state;
+    check('더블 탈출 후 같은 차례에 다시 굴림', P(st, 'A').islandTurns === 0 && P(st, 'A').pos === ISLAND_INDEX && st.current === 0 && st.phase === 'roll');
+    st = act(st, 'A', { type: 'ROLL' }, dice(2, 2)).state;
+    if (st.phase === 'buy') st = act(st, 'A', { type: 'PASS' }).state;
+    check('탈출 후 굴림은 더블이어도 추가 없음', P(st, 'A').pos === 14 && st.current === 1, `${P(st, 'A').pos} ${st.current}`);
+  }
+  // 8. 우주여행: 도착 시 탑승료, 다음 차례 무료 이동
+  {
+    let st = game();
+    st.round = 2;
+    P(st, 'A').pos = SPACE_INDEX - 3;
+    own(st, COLUMBIA_INDEX, 'B');
+    st = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
+    check('도착 시 컬럼비아호 주인에게 20만', P(st, 'A').cash === START_CASH_2P - 200 && P(st, 'B').cash === START_CASH_2P + 200);
+    check('우주여행 후 턴 종료', st.current === 1 && P(st, 'A').spaceTravel);
+    st = act(st, 'B', { type: 'ROLL' }, dice(1, 2)).state;
+    if (st.phase === 'buy') st = act(st, 'B', { type: 'PASS' }).state;
+    check('다음 차례 우주여행 단계', st.current === 0 && st.phase === 'space');
+    const cash = P(st, 'A').cash;
+    st = act(st, 'A', { type: 'SPACE_TRAVEL', target: 1 }).state;
+    check('원하는 칸 이동 + 월급', P(st, 'A').pos === 1 && P(st, 'A').cash === cash + SALARY);
+  }
+  // 9. 거래 (현금+땅+카드), 중복 수락, 무효
+  {
+    let st = game();
+    own(st, 1, 'A', { villas: 1 });
+    own(st, 6, 'B');
+    P(st, 'A').waiverCards = 1;
+    st.heldCards = { A: [15] };
+    st.deck = st.deck.filter((c) => c !== 15);
+    let r = act(st, 'A', { type: 'PROPOSE_TRADE', to: 'B', offerCash: 100, offerTiles: [1], requestCash: 0, requestTiles: [6], offerCards: { waiver: 1, escape: 0 } });
     check('거래 제안', r.ok, r.error);
     st = r.state;
     const id = st.trades[0].id;
-    const bad = act(st, 'A', { type: 'RESPOND_TRADE', tradeId: id, accept: true });
-    check('제안자 본인 수락 거부', !bad.ok);
     r = act(st, 'B', { type: 'RESPOND_TRADE', tradeId: id, accept: true });
-    check('거래 수락', r.ok, r.error);
-    const st2 = r.state;
-    check('부동산 동시 이전', st2.props['1'].owner === 'B' && st2.props['6'].owner === 'A' && st2.props['1'].villas === 1);
-    check('현금 이전', st2.players[0].cash === START_CASH - 10 && st2.players[1].cash === START_CASH + 10);
-    const twice = act(st2, 'B', { type: 'RESPOND_TRADE', tradeId: id, accept: true });
-    check('중복 수락 거부', !twice.ok);
-    // 수락 전에 자산이 바뀌면 무효
+    const s2 = r.state;
+    check('땅·현금·카드 동시 이전', s2.props['1'].owner === 'B' && s2.props['6'].owner === 'A' && P(s2, 'B').waiverCards === 1 && P(s2, 'A').waiverCards === 0 && P(s2, 'A').cash === START_CASH_2P - 100);
+    check('카드 보관 정보 이동', (s2.heldCards.B ?? []).includes(15) && !(s2.heldCards.A ?? []).includes(15));
+    check('중복 수락 거부', !act(s2, 'B', { type: 'RESPOND_TRADE', tradeId: id, accept: true }).ok);
     st.props['6'].owner = 'A';
-    r = act(st, 'B', { type: 'RESPOND_TRADE', tradeId: id, accept: true });
-    check('조건 무효 처리', r.ok && r.state.trades[0].status === 'invalid');
-    // 수정 제안
-    let st3 = twoPlayer();
-    st3.props['1'] = { owner: 'A', villas: 0, building: false, hotel: false, boughtTurn: 0 };
-    st3 = act(st3, 'A', { type: 'PROPOSE_TRADE', to: 'B', offerCash: 0, offerTiles: [1], requestCash: 50, requestTiles: [] }).state;
-    const tid = st3.trades[0].id;
-    r = act(st3, 'B', { type: 'COUNTER_TRADE', tradeId: tid, offerCash: 20, offerTiles: [], requestCash: 0, requestTiles: [1] });
-    check('수정 제안', r.ok && r.state.trades[0].status === 'countered' && r.state.trades[1].from === 'B', r.error);
-    const cnl = act(r.state, 'B', { type: 'CANCEL_TRADE', tradeId: r.state.trades[1].id });
-    check('거래 취소', cnl.ok && cnl.state.trades[1].status === 'cancelled');
-    const over = act(st3, 'A', { type: 'PROPOSE_TRADE', to: 'B', offerCash: 9999, offerTiles: [], requestCash: 0, requestTiles: [] });
-    check('보유 현금 초과 제안 거부', !over.ok);
+    check('조건 바뀌면 무효', act(st, 'B', { type: 'RESPOND_TRADE', tradeId: id, accept: true }).state.trades[0].status === 'invalid');
+    check('없는 카드 거래 거부', !act(game(), 'A', { type: 'PROPOSE_TRADE', to: 'B', offerCash: 0, offerTiles: [], requestCash: 0, requestTiles: [], offerCards: { waiver: 0, escape: 1 } }).ok);
   }
-  // 8. 빚, 매각, 파산
+  // 10. 빚·증서 인계·파산
   {
-    let st = twoPlayer();
-    st.props['39'] = { owner: 'B', villas: 0, building: false, hotel: false, boughtTurn: 0 };
-    st.props['1'] = { owner: 'A', villas: 2, building: false, hotel: false, boughtTurn: 0 };
-    st.players[0].cash = 100;
-    st.players[0].pos = 36;
-    let r = act(st, 'A', { type: 'ROLL' }, dice(1, 2)); // 39 서울 통행료 200
-    st = r.state;
-    check('빚 단계', st.phase === 'debt' && st.pending?.kind === 'debt' && st.pending.amount === 200, st.phase);
-    const early = act(st, 'A', { type: 'PAY_DEBT' });
-    check('현금 부족 시 지불 거부', !early.ok);
-    const cantBankrupt = st.players[0].cash + 0;
-    r = act(st, 'A', { type: 'SELL', tile: 1, part: 'villa' });
-    check('별장 매각', r.ok && r.state.props['1'].villas === 1 && r.state.players[0].cash === cantBankrupt + Math.floor(TILES[1].villaCost! / 2));
-    st = r.state;
-    r = act(st, 'A', { type: 'BANKRUPT' });
-    check('파산 선언', r.ok, r.error);
-    st = r.state;
-    check('파산 후 게임 종료(2인)', st.status === 'finished' && st.winnerId === 'B');
-    check('파산자 땅 반납', ownedTiles(st, 'A').length === 0);
-    check('채권자에게 남은 돈 지급', st.players[1].cash > START_CASH);
+    let st = game();
+    st.round = 2;
+    own(st, SEOUL_INDEX, 'B');
+    own(st, 37, 'A', { hotel: true }); // 뉴욕+호텔 = 35+100 = 135만
+    own(st, 1, 'A', { villas: 1 });
+    P(st, 'A').cash = 500;
+    P(st, 'A').pos = 36;
+    st = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
+    check('빚 단계 (서울 200만)', st.phase === 'debt' && st.pending?.kind === 'debt' && st.pending.amount === 2000);
+    check('현금 부족 시 지불 거부', !act(st, 'A', { type: 'PAY_DEBT' }).ok);
+    check('가치 부족한 증서 인계 거부', !act(st, 'A', { type: 'GIVE_DEED', tile: 1 }).ok);
+    const r = act(st, 'A', { type: 'SELL', tile: 1, part: 'villa' });
+    check('별장 매각 = 5만', r.ok && P(r.state, 'A').cash === 550);
+    // 증서 인계 (가치가 빚 이상이어야)
+    const s3 = structuredClone(st);
+    (s3.pending as any).amount = 1300;
+    const g = act(s3, 'A', { type: 'GIVE_DEED', tile: 37 });
+    check('증서 인계로 빚 정리', g.ok && g.state.props['37'].owner === 'B' && P(g.state, 'A').cash === 500 && g.state.current === 1, g.error);
+    // 파산
+    const rich = structuredClone(st);
+    P(rich, 'A').cash = 600;
+    check('갚을 수 있으면 파산 거부', !act(rich, 'A', { type: 'BANKRUPT' }).ok);
+    P(st, 'A').cash = 0;
+    delete st.props['37'];
+    const b2 = act(st, 'A', { type: 'BANKRUPT' });
+    check('파산 선언', b2.ok && b2.state.status === 'finished' && b2.state.winnerId === 'B', b2.error);
+    check('파산자 땅 반납', ownedTiles(b2.state, 'A').length === 0);
   }
-  // 9. 라운드 제한 종료
+  // 11. 대출
   {
-    let st = twoPlayer();
-    st.settings.maxRounds = 1;
-    st = act(st, 'A', { type: 'ROLL' }, dice(1, 3)).state; // 4 마닐라
-    if (st.phase === 'buy') st = act(st, 'A', { type: 'BUY' }).state;
-    st = act(st, 'B', { type: 'ROLL' }, dice(2, 4)).state; // 6
+    let st = game(3);
+    let r = act(st, 'A', { type: 'REQUEST_LOAN', amount: 500 });
+    check('대출 신청', r.ok && !!r.state.loanRequest, r.error);
+    st = r.state;
+    check('대출 대기 중 굴리기 거부', !act(st, 'A', { type: 'ROLL' }).ok);
+    check('자기 대출 응답 거부', !act(st, 'A', { type: 'RESPOND_LOAN', accept: true }).ok);
+    st = act(st, 'B', { type: 'RESPOND_LOAN', accept: false }).state;
+    check('한 명 반대로는 아직 대기', !!st.loanRequest);
+    st = act(st, 'C', { type: 'RESPOND_LOAN', accept: true }).state;
+    check('동의 1명 → 대출 지급', !st.loanRequest && P(st, 'A').cash === START_CASH + 500 && P(st, 'A').loan?.amount === 500 && P(st, 'A').loan?.dueRound === 1 + LOAN_ROUNDS);
+    check('대출은 1번만', !act(st, 'A', { type: 'REQUEST_LOAN', amount: 100 }).ok);
+    check('한도 100만 초과 거부', !act(game(), 'A', { type: 'REQUEST_LOAN', amount: 1001 }).ok);
+    st = act(st, 'A', { type: 'REPAY_LOAN', amount: 200 }).state;
+    check('분할 상환', P(st, 'A').loan?.amount === 300);
+    // 기한 초과 → 차례 시작 때 강제 상환
+    P(st, 'A').cash = 100;
+    P(st, 'A').loan!.dueRound = 0;
+    st = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state; // A → 홍콩
+    if (st.phase === 'buy') st = act(st, 'A', { type: 'PASS' }).state;
+    st = act(st, 'B', { type: 'ROLL' }, dice(1, 2)).state;
     if (st.phase === 'buy') st = act(st, 'B', { type: 'PASS' }).state;
-    check('라운드 제한 종료', st.status === 'finished' && !!st.ranking && st.ranking.length === 2, st.status);
+    st = act(st, 'C', { type: 'ROLL' }, dice(1, 2)).state;
+    if (st.phase === 'buy') st = act(st, 'C', { type: 'PASS' }).state;
+    check('기한 초과 시 차례 시작에 빚 단계', st.current === 0 && st.phase === 'debt' && st.pending?.kind === 'debt' && st.pending.amount === 300 && !P(st, 'A').loan, `${st.phase}`);
+    P(st, 'A').cash = 400;
+    st = act(st, 'A', { type: 'PAY_DEBT' }).state;
+    check('상환 후 원래대로 굴리기 단계', st.current === 0 && st.phase === 'roll' && P(st, 'A').cash === 100);
+    const all = act(act(act(game(3), 'A', { type: 'REQUEST_LOAN', amount: 300 }).state, 'B', { type: 'RESPOND_LOAN', accept: false }).state, 'C', { type: 'RESPOND_LOAN', accept: false }).state;
+    check('모두 반대 → 거절, 다시 신청 가능', !all.loanRequest && !P(all, 'A').loanUsed);
+  }
+  // 12. 반액대매출·카드 매각
+  {
+    let st = game();
+    st.round = 2;
+    own(st, 37, 'A', { hotel: true });
+    st.deck = [13, ...st.deck.filter((c) => c !== 13)];
+    P(st, 'A').pos = 33;
+    st = act(st, 'A', { type: 'ROLL' }, dice(1, 1)).state; // 35 황금열쇠
+    check('반액대매출: 뉴욕+호텔 135만 → 67만 5천', !st.props['37'] && P(st, 'A').cash === START_CASH_2P + 675);
+    st = game();
+    st.deck = [17, ...st.deck.filter((c) => c !== 17)];
+    st = act(st, 'A', { type: 'ROLL' }, dice(1, 1)).state;
+    check('무전기 보관 (덱에서 빠짐)', P(st, 'A').escapeCards === 1 && st.deck.length === 29 && st.heldCards.A?.includes(17));
+    st = act(st, 'A', { type: 'SELL_CARD', card: 'escape' }).state;
+    check('무전기 은행 매각 20만, 덱 복귀', P(st, 'A').escapeCards === 0 && P(st, 'A').cash === START_CASH_2P + 200 && st.deck.length === 30);
+  }
+  // 13. 라운드 종료
+  {
+    let st = game();
+    st.settings.maxRounds = 1;
+    st = act(st, 'A', { type: 'ROLL' }, dice(1, 3)).state;
+    if (st.phase === 'buy') st = act(st, 'A', { type: 'BUY' }).state;
+    st = act(st, 'B', { type: 'ROLL' }, dice(2, 4)).state;
+    if (st.phase === 'buy') st = act(st, 'B', { type: 'PASS' }).state;
+    check('라운드 제한 종료', st.status === 'finished' && st.ranking?.length === 2);
     check('순위 = 총자산', totalAssets(st, st.ranking![0]) >= totalAssets(st, st.ranking![1]));
   }
 }
 
-/** 봇만으로 게임을 끝까지 진행하며 불변식 검사 */
 export function runBotSimulations(n = 150) {
   const levels = ['easy', 'normal', 'hard'] as const;
   const wins: Record<string, number> = { easy: 0, normal: 0, hard: 0 };
-  let finishedCount = 0;
-  let maxActions = 0;
+  let finished = 0,
+    maxActions = 0,
+    loans = 0,
+    builds = 0;
   for (let g = 0; g < n; g++) {
     const players = [0, 1, 2, 3].slice(0, 2 + (g % 3)).map((i) => ({
       id: `bot${i}`,
@@ -244,11 +289,10 @@ export function runBotSimulations(n = 150) {
       botLevel: levels[(i + g) % 3],
       piece: { kind: 'preset' as const, id: 'car' },
     }));
-    let st = createGame(`sim${g}`, players, { maxRounds: g % 2 ? 30 : 0, turnTimeoutSec: 60 }, 'bot');
+    let st = createGame(`sim${g}`, players, { maxRounds: g % 2 ? 30 : 0, turnTimeoutSec: 60, halves: g % 4 !== 3 }, 'bot');
     let actions = 0;
     let lastVersion = st.version;
-    while (st.status === 'playing' && actions < 6000) {
-      // 가끔 봇끼리 거래
+    while (st.status === 'playing' && actions < 9000) {
       if (actions % 7 === 0) {
         for (const p of st.players) {
           const pa = botProposeTrade(st, p.id);
@@ -258,10 +302,21 @@ export function runBotSimulations(n = 150) {
           }
         }
         for (const tr of st.trades.filter((t) => t.status === 'pending')) {
-          const accept = botEvaluateTrade(st, tr.to, tr);
-          const r = applyAction(st, tr.to, { type: 'RESPOND_TRADE', tradeId: tr.id, accept });
+          const r = applyAction(st, tr.to, { type: 'RESPOND_TRADE', tradeId: tr.id, accept: botEvaluateTrade(st, tr.to, tr) });
           if (r.ok) st = r.state;
         }
+      }
+      if (st.loanRequest) {
+        const lr = st.loanRequest;
+        for (const p of st.players) {
+          if (p.bankrupt || p.id === lr.player || !st.loanRequest) continue;
+          const r = applyAction(st, p.id, { type: 'RESPOND_LOAN', accept: botEvaluateLoan(st, p.id, lr) });
+          if (r.ok) {
+            st = r.state;
+            if (r.events.some((e) => e.type === 'loan' && e.status === 'approved')) loans++;
+          }
+        }
+        continue;
       }
       const cur = st.players[st.current];
       const a = botDecide(st, cur.id);
@@ -274,26 +329,32 @@ export function runBotSimulations(n = 150) {
         check(`봇 행동 거부 ${a.type} ${st.phase}: ${r.error}`, false);
         break;
       }
+      if (a.type === 'BUILD') builds++;
       st = r.state;
       actions++;
       if (st.version <= lastVersion) check('버전 증가', false);
       lastVersion = st.version;
       for (const p of st.players) if (p.cash < 0) check(`현금 음수 ${p.name} ${p.cash}`, false);
+      const held = Object.values(st.heldCards).reduce((s, l) => s + l.length, 0);
+      if (held + st.deck.length !== 30) check(`황금열쇠 장수 유지 ${held}+${st.deck.length}`, false);
+      for (const p of st.players) if ((st.heldCards[p.id]?.length ?? 0) !== p.waiverCards + p.escapeCards) check('보관 카드 수 일치', false);
       for (const [k, o] of Object.entries(st.props)) {
         const ow = st.players.find((p) => p.id === o.owner);
         if (!ow || ow.bankrupt) check(`파산자/없는 소유자 ${k}`, false);
-        if (o.villas > 2 || o.villas < 0) check('별장 수 범위', false);
+        const kinds = (o.villas > 0 ? 1 : 0) + (o.building ? 1 : 0) + (o.hotel ? 1 : 0);
+        if (kinds > 1 || o.villas > 2) check('한 땅에 한 종류 건물', false);
+        if (st.settings.halves && st.round < 2 && kinds > 0) check('전반전 건물 없음', false);
       }
       if (st.status === 'playing' && st.players[st.current].bankrupt) check('파산자 차례', false);
     }
     maxActions = Math.max(maxActions, actions);
     if (st.status === 'finished') {
-      finishedCount++;
+      finished++;
       const w = st.players.find((p) => p.id === st.winnerId);
       if (w?.botLevel) wins[w.botLevel]++;
     } else check(`게임 미종료 sim${g}`, false, `round=${st.round}`);
   }
-  results.push(`봇 시뮬레이션 ${n}판 중 ${finishedCount}판 정상 종료, 최대 행동 수 ${maxActions}, 승리: 초급 ${wins.easy} / 중급 ${wins.normal} / 고급 ${wins.hard}`);
+  results.push(`봇 시뮬레이션 ${n}판 중 ${finished}판 정상 종료 · 최대 행동 ${maxActions} · 건설 ${builds}회 · 대출 ${loans}회 · 승리 초급 ${wins.easy} / 중급 ${wins.normal} / 고급 ${wins.hard}`);
 }
 
 export function summary() {
