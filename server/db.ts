@@ -25,6 +25,12 @@ export interface UserDoc {
   stats: { plays: number; wins: number; playMs: number };
   friends: string[];
   tutorialDone: boolean;
+  /** 상점 */
+  coins?: number;
+  trophies?: number;
+  ownedPieces?: string[];
+  ownedPets?: string[];
+  pet?: string | null;
   createdAt: Date;
   lastLoginAt: Date;
 }
@@ -50,6 +56,8 @@ export interface RecordDoc {
   finalAssets: number;
   players: { name: string; isBot: boolean; rank: number; assets: number }[];
   finishedAt: Date;
+  coins?: number;
+  trophies?: number;
 }
 
 export interface ErrorDoc {
@@ -83,6 +91,11 @@ export interface Repo {
   loadGame(id: string): Promise<GameDoc | null>;
   listActiveGames(userId: string): Promise<GameDoc[]>;
   insertRecord(r: RecordDoc): Promise<boolean>; // 이미 있으면 false
+  /** 코인이 충분하고 아직 없을 때만 구매 (원자적). 성공하면 true */
+  purchase(id: string, field: 'ownedPieces' | 'ownedPets', item: string, price: number): Promise<boolean>;
+  /** 게임 보상 지급 (트로피는 0 아래로 내려가지 않음) */
+  addRewards(id: string, coins: number, trophies: number): Promise<void>;
+  topTrophies(limit: number): Promise<UserDoc[]>;
   listRecords(userId: string, limit: number): Promise<RecordDoc[]>;
   logError(e: ErrorDoc): Promise<void>;
   ping(): Promise<boolean>;
@@ -104,6 +117,7 @@ class MongoRepo implements Repo {
     await this.users.createIndex({ username: 1 }, { unique: true });
     await this.games.createIndex({ userIds: 1, status: 1, updatedAt: -1 });
     await this.records.createIndex({ userId: 1, finishedAt: -1 });
+    await this.users.createIndex({ trophies: -1 });
     await this.errors.createIndex({ at: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 14 });
   }
   findUserByUsername(username: string) {
@@ -149,6 +163,26 @@ class MongoRepo implements Repo {
       if (e?.code === 11000) return false;
       throw e;
     }
+  }
+  async purchase(id: string, field: 'ownedPieces' | 'ownedPets', item: string, price: number) {
+    const r = await this.users.updateOne(
+      { _id: id, coins: { $gte: price }, [field]: { $ne: item } } as any,
+      { $inc: { coins: -price }, $addToSet: { [field]: item } } as any,
+    );
+    return r.modifiedCount === 1;
+  }
+  async addRewards(id: string, coins: number, trophies: number) {
+    await this.users.updateOne({ _id: id }, [
+      {
+        $set: {
+          coins: { $add: [{ $ifNull: ['$coins', 0] }, coins] },
+          trophies: { $max: [0, { $add: [{ $ifNull: ['$trophies', 0] }, trophies] }] },
+        },
+      },
+    ]);
+  }
+  topTrophies(limit: number) {
+    return this.users.find({ trophies: { $gt: 0 } }).sort({ trophies: -1 }).limit(limit).toArray();
   }
   listRecords(userId: string, limit: number) {
     return this.records.find({ userId }).sort({ finishedAt: -1 }).limit(limit).toArray();
@@ -225,6 +259,26 @@ class MemoryRepo implements Repo {
     if (this.records.has(r._id)) return false;
     this.records.set(r._id, structuredClone(r));
     return true;
+  }
+  async purchase(id: string, field: 'ownedPieces' | 'ownedPets', item: string, price: number) {
+    const u = this.users.get(id);
+    if (!u || (u.coins ?? 0) < price || (u[field] ?? []).includes(item)) return false;
+    u.coins = (u.coins ?? 0) - price;
+    u[field] = [...(u[field] ?? []), item];
+    return true;
+  }
+  async addRewards(id: string, coins: number, trophies: number) {
+    const u = this.users.get(id);
+    if (!u) return;
+    u.coins = (u.coins ?? 0) + coins;
+    u.trophies = Math.max(0, (u.trophies ?? 0) + trophies);
+  }
+  async topTrophies(limit: number) {
+    return [...this.users.values()]
+      .filter((u) => (u.trophies ?? 0) > 0)
+      .sort((a, b) => (b.trophies ?? 0) - (a.trophies ?? 0))
+      .slice(0, limit)
+      .map((u) => structuredClone(u));
   }
   async listRecords(userId: string, limit: number) {
     return [...this.records.values()]

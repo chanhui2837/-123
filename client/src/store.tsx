@@ -11,7 +11,9 @@ export type Route =
   | { name: 'settings' }
   | { name: 'rules' }
   | { name: 'records' }
-  | { name: 'editor' };
+  | { name: 'editor' }
+  | { name: 'shop' }
+  | { name: 'ranking' };
 
 function parseRoute(): Route {
   const h = location.hash.replace(/^#\/?/, '');
@@ -25,6 +27,8 @@ function parseRoute(): Route {
     case 'rules':
     case 'records':
     case 'editor':
+    case 'shop':
+    case 'ranking':
       return { name: a } as Route;
     default:
       return { name: 'lobby' };

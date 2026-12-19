@@ -14,6 +14,8 @@ interface Rec {
   finalAssets: number;
   players: { name: string; isBot: boolean; rank: number; assets: number }[];
   finishedAt: string;
+  coins?: number;
+  trophies?: number;
 }
 
 const MODE: Record<string, string> = { bot: '봇 대전', party: '파티', quick: '빠른 게임' };
@@ -82,6 +84,15 @@ export default function Records() {
                   <div className="text-white/50">최종 자산</div>
                   <div className="font-bold text-gold-300">{formatMoney(r.finalAssets)}</div>
                 </div>
+                {(r.trophies !== undefined || r.coins !== undefined) && (
+                  <div className="text-right text-xs font-bold">
+                    <div className={(r.trophies ?? 0) > 0 ? 'text-emerald-300' : (r.trophies ?? 0) < 0 ? 'text-rose-300' : 'text-white/50'}>
+                      🏆 {(r.trophies ?? 0) > 0 ? '+' : ''}
+                      {r.trophies ?? 0}
+                    </div>
+                    <div className="text-gold-200">🪙 +{r.coins ?? 0}</div>
+                  </div>
+                )}
               </div>
             ))}
           </div>

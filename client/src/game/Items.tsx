@@ -4,10 +4,31 @@ import { TILES, SPACE_INDEX, formatMoney } from '@shared/board';
 import { canUseItemNow, isLateGame, itemSlots, ownedTiles, propertyValue, skillOf, tollFor } from '@shared/engine';
 import { ITEMS, type ItemDef } from '@shared/items';
 import { CATEGORY_COLOR } from '@shared/skills';
+import { petById } from '@shared/shop';
 import type { GameAction, GameState, PlayerState } from '@shared/types';
 import { Modal } from '../components/ui';
 
 /** 플레이어 상태 아이콘 (얼음·방패·통행료 2배·쿠폰·한 번 더·아이템 수) */
+export function PetChip({ p, compact }: { p: PlayerState; compact?: boolean }) {
+  const pd = petById(p.pet);
+  if (!pd) return null;
+  return (
+    <span className="rounded bg-emerald-500/30 px-1.5 py-0.5 text-emerald-100" title={`${pd.name} · ${pd.ability}: ${pd.desc}`}>
+      {pd.emoji}
+      {!compact && ` ${pd.name}`}
+    </span>
+  );
+}
+
+export function CoinChip({ p }: { p: PlayerState }) {
+  if (p.isBot || !p.coins) return null;
+  return (
+    <span className="rounded bg-gold-500/25 px-1.5 py-0.5 text-gold-200" title="이번 게임에서 번 코인 (게임이 끝나면 받아요)">
+      🪙 {p.coins}
+    </span>
+  );
+}
+
 export function StatusChips({ st, p, compact }: { st: GameState; p: PlayerState; compact?: boolean }) {
   if (!st.settings.special || !Array.isArray(p.items)) return null;
   const chips: [string, string, string][] = [];

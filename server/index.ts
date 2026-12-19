@@ -25,7 +25,8 @@ import {
   verifyToken,
 } from './auth.js';
 import { GameManager, publicState } from './games.js';
-import { PartyManager, pieceRefFor } from './parties.js';
+import { PartyManager, petFor, pieceRefFor } from './parties.js';
+import { SHOP_PIECES, WELCOME_COINS, canUsePiece, petById, tierOf } from '../shared/shop.js';
 import { PIECE_IDS } from '../shared/pieces.js';
 import type { BotLevel } from '../shared/types.js';
 import type { NewPlayer } from '../shared/engine.js';
@@ -133,7 +134,56 @@ async function main() {
     res.json({ ok: true });
   });
 
-  app.get('/api/me', auth, wrap(async (req, res) => res.json({ user: publicUser(me(req)), db: repo.mode })));
+  app.get('/api/me', auth, wrap(async (req, res) => {
+    let u = me(req);
+    // 상점 기능 이전에 가입한 계정: 환영 코인 지급
+    if (u.coins === undefined) {
+      await repo.updateUser(u._id, { coins: WELCOME_COINS, trophies: 0, ownedPieces: [], ownedPets: [], pet: null });
+      u = (await repo.findUser(u._id))!;
+    }
+    res.json({ user: publicUser(u), db: repo.mode });
+  }));
+
+  // ---------------- 상점 ----------------
+  app.post('/api/shop/buy', auth, wrap(async (req, res) => {
+    const u = me(req);
+    const kind = req.body?.kind;
+    const id = String(req.body?.id ?? '');
+    let price: number;
+    let field: 'ownedPieces' | 'ownedPets';
+    if (kind === 'piece' && SHOP_PIECES[id]) {
+      price = SHOP_PIECES[id].price;
+      field = 'ownedPieces';
+    } else if (kind === 'pet' && petById(id)) {
+      price = petById(id)!.price;
+      field = 'ownedPets';
+    } else return res.status(400).json({ error: '상점에 없는 상품입니다.' });
+    if ((u[field] ?? []).includes(id)) return res.status(400).json({ error: '이미 가지고 있어요.' });
+    if ((u.coins ?? 0) < price) return res.status(400).json({ error: `코인이 ${price - (u.coins ?? 0)}개 부족해요.` });
+    const ok = await repo.purchase(u._id, field, id, price);
+    if (!ok) return res.status(409).json({ error: '구매하지 못했어요. 코인과 보유 상품을 확인해 주세요.' });
+    // 산 말·펫을 바로 장착
+    const set: Partial<UserDoc> = req.body?.equip === false ? {} : kind === 'piece' ? { piece: { kind: 'preset', id } } : { pet: id };
+    if (Object.keys(set).length) await repo.updateUser(u._id, set);
+    const fresh = await repo.findUser(u._id);
+    res.json({ user: publicUser(fresh!) });
+  }));
+
+  app.get('/api/leaderboard', wrap(async (_req, res) => {
+    const top = await repo.topTrophies(50);
+    res.json({
+      players: top.map((u, i) => ({
+        rank: i + 1,
+        id: u._id,
+        nickname: u.nickname,
+        avatar: u.avatar ? `/api/avatar/${u._id}` : null,
+        trophies: u.trophies ?? 0,
+        tier: tierOf(u.trophies ?? 0).name,
+        plays: u.stats.plays,
+        wins: u.stats.wins,
+      })),
+    });
+  }));
 
   app.post('/api/me/password', auth, wrap(async (req, res) => {
     const { current, next } = req.body ?? {};
@@ -160,6 +210,7 @@ async function main() {
         if (!u.customPiece) return res.status(400).json({ error: '먼저 나만의 말을 그려서 저장하세요.' });
         set.piece = { kind: 'custom' };
       } else if (b.piece?.kind === 'preset' && PIECE_IDS.includes(b.piece.id)) {
+        if (!canUsePiece(b.piece, u.ownedPieces ?? [])) return res.status(400).json({ error: '상점에서 먼저 구매해야 하는 말이에요.' });
         set.piece = { kind: 'preset', id: b.piece.id };
       } else return res.status(400).json({ error: '존재하지 않는 말입니다.' });
     }
@@ -185,6 +236,11 @@ async function main() {
       };
     }
     if (b.tutorialDone !== undefined) set.tutorialDone = !!b.tutorialDone;
+    if (b.pet !== undefined) {
+      if (b.pet === null) set.pet = null;
+      else if ((u.ownedPets ?? []).includes(String(b.pet)) && petById(String(b.pet))) set.pet = String(b.pet);
+      else return res.status(400).json({ error: '가지고 있지 않은 펫이에요.' });
+    }
     await repo.updateUser(u._id, set);
     const fresh = await repo.findUser(u._id);
     res.json({ user: publicUser(fresh!) });
@@ -356,6 +412,7 @@ async function main() {
         m.nickname = u.nickname;
         m.avatar = u.avatar;
         m.piece = pieceRefFor(u);
+        m.pet = petFor(u);
       }
       io.to(`party:${p.id}`).emit('party:state', parties.view(p));
     }));
@@ -368,7 +425,7 @@ async function main() {
       const names = ['알파봇', '베타봇', '감마봇'];
       const pieces = ['robot', 'ufo', 'dragon'];
       const players: NewPlayer[] = [
-        { id: u._id, userId: u._id, name: u.nickname, isBot: false, piece: pieceRefFor(u), avatar: u.avatar ? `/api/avatar/${u._id}` : null },
+        { id: u._id, userId: u._id, name: u.nickname, isBot: false, piece: pieceRefFor(u), pet: petFor(u), avatar: u.avatar ? `/api/avatar/${u._id}` : null },
         ...Array.from({ length: count }, (_, i) => {
           const lv: BotLevel = ['easy', 'normal', 'hard'].includes(levels[i]) ? levels[i] : 'normal';
           return { id: `bot-${i}-${Date.now().toString(36)}`, userId: null, name: names[i], isBot: true, botLevel: lv, piece: { kind: 'preset' as const, id: pieces[i] } };

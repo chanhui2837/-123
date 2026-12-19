@@ -6,6 +6,7 @@ import { Avatar, Modal, Spinner, useToast } from '../components/ui';
 import { PieceView, PresetSvg } from '../components/Piece';
 import { sound } from '../sound';
 import { formatMoney } from '@shared/board';
+import { tierOf } from '@shared/shop';
 
 interface ResumeGame {
   id: string;
@@ -145,6 +146,14 @@ export default function Lobby() {
           <div className="ml-2 hidden sm:block">
             <PieceView piece={pieceRef} size={44} color="#f5b81c" />
           </div>
+          <div className="flex gap-2">
+            <button className="flex items-center gap-1.5 rounded-xl border border-gold-400/40 bg-gold-500/15 px-3 py-2 text-sm font-bold text-gold-200" onClick={() => go({ name: 'shop' })} title="코인 · 상점">
+              🪙 {me.coins.toLocaleString()}
+            </button>
+            <button className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-sm font-bold" style={{ color: tierOf(me.trophies).color }} onClick={() => go({ name: 'ranking' })} title="트로피 랭킹">
+              🏆 {me.trophies} <span className="hidden text-xs sm:inline">{tierOf(me.trophies).emoji} {tierOf(me.trophies).name}</span>
+            </button>
+          </div>
           <div className="ml-auto flex gap-2">
             <button className="btn-ghost px-3 py-2 text-sm" onClick={() => go({ name: 'rules' })}>
               📖 <span className="hidden sm:inline">게임 방법</span>
@@ -196,8 +205,8 @@ export default function Lobby() {
             <MenuButton icon="🎨" title="나만의 말" desc="직접 그린 말로 플레이" accent="#f43f5e" onClick={() => go({ name: 'editor' })} />
             <MenuButton icon="📊" title="게임 기록" desc="전적·통계·최근 게임" accent="#22c55e" onClick={() => go({ name: 'records' })} />
             <MenuButton icon="👤" title="내 프로필" desc="닉네임·사진·게임 말" accent="#a855f7" onClick={() => go({ name: 'profile' })} />
-            <MenuButton icon="📖" title="게임 방법" desc="튜토리얼·규칙·도시 정보" accent="#eab308" onClick={() => go({ name: 'rules' })} />
-            <MenuButton icon="⚙️" title="설정" desc="음량·효과음·배경음악·속도" accent="#64748b" onClick={() => go({ name: 'settings' })} />
+            <MenuButton icon="🛒" title="상점" desc={`🪙 ${me.coins.toLocaleString()} · 말·펫 구매`} accent="#eab308" onClick={() => go({ name: 'shop' })} />
+            <MenuButton icon="🏆" title="트로피 랭킹" desc={`내 트로피 ${me.trophies} · ${tierOf(me.trophies).name}`} accent="#64748b" onClick={() => go({ name: 'ranking' })} />
           </div>
 
           {/* 친구 */}

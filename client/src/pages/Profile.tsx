@@ -7,6 +7,8 @@ import { PieceView, PresetSvg } from '../components/Piece';
 import { PIECES } from '@shared/pieces';
 import { CUSTOM_SKILL, SKILLS } from '@shared/skills';
 import { sound } from '../sound';
+import { PETS, SHOP_PIECES, isShopPiece, pieceGrade, tierOf } from '@shared/shop';
+import { GradeBadge, PetView, gradeFrame } from '../components/Grade';
 
 /** 이미지 파일을 정사각형으로 잘라 작은 크기로 변환 */
 export async function fileToSquareDataUrl(file: File, size: number, type: 'image/jpeg' | 'image/png' | 'image/webp', fit: 'cover' | 'contain' = 'cover'): Promise<string> {
@@ -104,9 +106,53 @@ export default function Profile() {
                 </div>
               ))}
             </div>
+            <div className="mt-2 grid w-full grid-cols-2 gap-2 text-center">
+              <button className="rounded-xl bg-gold-500/15 p-2.5" onClick={() => go({ name: 'shop' })}>
+                <div className="text-xs text-white/50">코인</div>
+                <div className="font-display text-xl text-gold-300">🪙 {me.coins.toLocaleString()}</div>
+              </button>
+              <button className="rounded-xl bg-white/5 p-2.5" onClick={() => go({ name: 'ranking' })}>
+                <div className="text-xs text-white/50">트로피 · {tierOf(me.trophies).name}</div>
+                <div className="font-display text-xl" style={{ color: tierOf(me.trophies).color }}>
+                  🏆 {me.trophies}
+                </div>
+              </button>
+            </div>
             <button className="btn-ghost mt-4 w-full text-sm" onClick={() => go({ name: 'records' })}>
               📊 전적 자세히 보기
             </button>
+          </div>
+
+          <div className="panel p-5">
+            <div className="mb-2 flex items-center justify-between">
+              <div className="font-display text-lg text-gold-300">🐾 펫</div>
+              <button className="text-xs text-white/50 hover:text-white" onClick={() => go({ name: 'shop' })}>
+                상점 →
+              </button>
+            </div>
+            <div className="mb-2 text-xs text-white/50">펫 능력은 일반·스페셜 모드 모두에서 작동해요.</div>
+            {me.ownedPets.length === 0 ? (
+              <div className="rounded-xl bg-white/5 p-3 text-center text-sm text-white/50">아직 펫이 없어요. 상점에서 데려와 보세요!</div>
+            ) : (
+              <div className="space-y-1.5">
+                {PETS.filter((pt) => me.ownedPets.includes(pt.id)).map((pt) => (
+                  <button
+                    key={pt.id}
+                    className={`flex w-full items-center gap-2 rounded-xl p-2 text-left ${me.pet === pt.id ? 'bg-emerald-500/20 ring-1 ring-emerald-400' : 'bg-white/5'}`}
+                    onClick={() => patch({ pet: me.pet === pt.id ? null : pt.id }, me.pet === pt.id ? '펫을 해제했어요.' : `「${pt.name}」을(를) 장착했어요.`)}
+                  >
+                    <PetView pet={pt} size={36} />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-bold">
+                        {pt.name} <GradeBadge grade={pt.grade} />
+                      </div>
+                      <div className="truncate text-[11px] text-white/60">{pt.desc}</div>
+                    </div>
+                    <span className="text-xs">{me.pet === pt.id ? '✔ 장착' : '장착'}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="panel space-y-3 p-5">
@@ -176,24 +222,34 @@ export default function Profile() {
             <div key={cat} className="mb-4">
               <div className="mb-2 text-sm font-bold text-white/50">{cat}</div>
               <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-8">
-                {PIECES.filter((p) => p.category === cat).map((p) => (
+                {PIECES.filter((p) => p.category === cat).map((p) => {
+                  const locked = isShopPiece(p.id) && !me.ownedPieces.includes(p.id);
+                  return (
                   <motion.button
                     key={p.id}
                     whileHover={{ y: -3 }}
                     whileTap={{ scale: 0.93 }}
-                    className={`flex flex-col items-center gap-1 rounded-xl p-2 transition ${selected === p.id ? 'bg-gold-500/25 ring-2 ring-gold-400' : 'bg-white/5 hover:bg-white/10'}`}
+                    className={`relative flex flex-col items-center gap-1 rounded-xl border p-2 transition ${selected === p.id ? 'bg-gold-500/25 ring-2 ring-gold-400' : 'hover:bg-white/10'} ${locked ? 'opacity-60' : ''}`}
+                    style={isShopPiece(p.id) ? gradeFrame(pieceGrade(p.id)) : { borderColor: 'transparent', background: 'rgba(255,255,255,.05)' }}
                     onClick={() => {
                       sound.play('click');
+                      if (locked) {
+                        if (confirm(`「${p.name}」은(는) 상점에서 🪙 ${SHOP_PIECES[p.id].price.toLocaleString()}에 살 수 있어요. 상점으로 갈까요?`)) go({ name: 'shop' });
+                        return;
+                      }
                       patch({ piece: { kind: 'preset', id: p.id } });
                     }}
                   >
+                    {isShopPiece(p.id) && <GradeBadge grade={pieceGrade(p.id)} className="absolute -top-1.5 left-1" />}
+                    {locked && <span className="absolute right-1 top-1 text-xs">🔒</span>}
                     <PresetSvg id={p.id} size={48} />
                     <span className="text-center text-[11px] leading-tight text-white/80">{p.name}</span>
                     <span className="text-center text-[10px] leading-tight text-fuchsia-300" title={SKILLS[p.id]?.desc}>
                       ✨{SKILLS[p.id]?.name}
                     </span>
                   </motion.button>
-                ))}
+                  );
+                })}
               </div>
             </div>
           ))}

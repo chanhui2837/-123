@@ -10,6 +10,7 @@ import { Board, type PieceAnim, type TileFx } from './Board';
 import { DicePair } from './Dice';
 import { ItemHand, ItemModal } from './Items';
 import { ITEMS } from '@shared/items';
+import { petById } from '@shared/shop';
 import { BuildModal, GoldenCard, PlayerCard, PlayerDetail, SideTabs, TileInfo, TradeModal, type MoneyFloat } from './GameUI';
 import { LOAN_MAX, SPACE_INDEX, TILES, formatMoney, ESCAPE_CARD_SELL, WAIVER_CARD_SELL } from '@shared/board';
 import { canBuildNow, isLateGame, liquidationValue, ownedTiles, priceFor, propertyValue, skillOf, totalAssets } from '@shared/engine';
@@ -323,6 +324,13 @@ export default function GamePage({ gameId }: { gameId: string }) {
           sound.play(e.action === 'use' ? 'card' : e.action === 'lost' ? 'pay' : 'coin');
           setItemPop({ id: idc.current++, emoji: def.emoji, name: def.name, text: `${title} · ${sub}`, color: def.color, tone: e.action });
           await wait(e.action === 'gain' || e.action === 'lost' ? 650 : 950);
+          break;
+        }
+        case 'pet': {
+          const pd = petById(e.pet);
+          if (pd) setItemPop({ id: idc.current++, emoji: pd.emoji, name: `${nameOf(st, e.player)}의 ${pd.name}`, text: e.text, color: '#059669', tone: 'pet' });
+          if (!e.delta) sound.play('coin');
+          await wait(600);
           break;
         }
         case 'freeze':
@@ -1122,11 +1130,41 @@ export default function GamePage({ gameId }: { gameId: string }) {
                   </div>
                   <div className="text-xs text-white/50">{p.bankrupt ? '파산' : `현금 ${formatMoney(p.cash)}`}</div>
                 </div>
-                <div className="font-display text-xl text-gold-300">{formatMoney(totalAssets(st, pid))}</div>
+                <div className="text-right">
+                  <div className="font-display text-xl text-gold-300">{formatMoney(totalAssets(st, pid))}</div>
+                  {st.rewards?.[pid] && (
+                    <div className="text-xs font-bold">
+                      <span className={st.rewards[pid].trophies > 0 ? 'text-emerald-300' : st.rewards[pid].trophies < 0 ? 'text-rose-300' : 'text-white/50'}>
+                        🏆 {st.rewards[pid].trophies > 0 ? '+' : ''}
+                        {st.rewards[pid].trophies}
+                      </span>{' '}
+                      <span className="text-gold-200">🪙 +{st.rewards[pid].coins}</span>
+                    </div>
+                  )}
+                </div>
               </motion.div>
             );
           })}
         </div>
+        {st.rewards?.[meId] && (
+          <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.8 }} className="mt-4 rounded-2xl border border-gold-400/40 bg-gold-500/10 p-3 text-center">
+            <div className="text-sm text-white/70">내 보상</div>
+            <div className="font-display text-2xl">
+              <span className={st.rewards[meId].trophies >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
+                🏆 {st.rewards[meId].trophies > 0 ? '+' : ''}
+                {st.rewards[meId].trophies}
+              </span>
+              <span className="ml-4 text-gold-300">🪙 +{st.rewards[meId].coins}</span>
+            </div>
+            <div className="text-[11px] text-white/50">
+              게임 중 코인 {st.rewards[meId].playCoins} + 순위 코인 {st.rewards[meId].rankCoins}
+              {st.players.some((p) => p.isBot) && ' · 봇 게임이라 트로피 절반·코인 70%'}
+            </div>
+            <button className="btn-ghost mt-2 px-3 py-1 text-xs" onClick={() => go({ name: 'shop' })}>
+              🛒 상점 가기
+            </button>
+          </motion.div>
+        )}
         <div className="mt-5 flex gap-2">
           <button className="btn-primary flex-1" onClick={() => go({ name: 'lobby' })}>
             로비로

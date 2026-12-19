@@ -6,6 +6,7 @@ import { Avatar, PageShell, Spinner, useToast } from '../components/ui';
 import { PieceView, PresetSvg } from '../components/Piece';
 import { HalvesSelect, LEVEL_LABEL, ModeSelect, RoundSelect } from './Lobby';
 import { skillForPiece } from '@shared/skills';
+import { petById } from '@shared/shop';
 import { sound } from '../sound';
 import type { PieceRef } from '@shared/types';
 
@@ -17,7 +18,7 @@ interface PartyView {
   hasPassword: boolean;
   maxPlayers: number;
   hostId: string;
-  members: { userId: string; nickname: string; avatar: string | null; piece: PieceRef; ready: boolean; online: boolean }[];
+  members: { userId: string; nickname: string; avatar: string | null; piece: PieceRef; pet?: string | null; ready: boolean; online: boolean }[];
   bots: { id: string; level: string; name: string; piece: string }[];
   settings: { maxRounds: number; turnTimeoutSec: number; halves: boolean; special?: boolean };
   quick: boolean;
@@ -133,6 +134,11 @@ export default function PartyRoom() {
                             {!m.online ? '연결 끊김…' : m.ready ? '✔ 준비 완료' : '준비 중'}
                           </div>
                           {party.settings.special && <div className="truncate text-xs text-fuchsia-200">✨ {skillForPiece(m.piece)?.name}</div>}
+                          {petById(m.pet) && (
+                            <div className="truncate text-xs text-emerald-200">
+                              {petById(m.pet)!.emoji} {petById(m.pet)!.name} · {petById(m.pet)!.ability}
+                            </div>
+                          )}
                         </div>
                         <PieceView piece={m.piece} size={44} />
                         {isHost && m.userId !== me?.id && (

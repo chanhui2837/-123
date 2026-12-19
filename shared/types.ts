@@ -46,6 +46,10 @@ export interface PlayerState {
   landsBought: number;
   /** 마지막으로 아이템을 쓴 턴 번호 (한 차례에 1장) */
   itemUsedTurn: number;
+  /** 장착한 펫 (일반·스페셜 모두 작동) */
+  pet?: string | null;
+  /** 이번 게임에서 번 코인 (게임이 끝나면 계정에 지급) */
+  coins?: number;
 }
 
 export interface LoanRequest {
@@ -100,7 +104,7 @@ export interface Trade extends TradeTerms {
 export interface LogEntry {
   t: number;
   text: string;
-  kind: 'info' | 'money' | 'buy' | 'build' | 'toll' | 'card' | 'turn' | 'trade' | 'danger' | 'system' | 'skill' | 'item';
+  kind: 'info' | 'money' | 'buy' | 'build' | 'toll' | 'card' | 'turn' | 'trade' | 'danger' | 'system' | 'skill' | 'item' | 'pet';
   player?: string;
 }
 
@@ -153,6 +157,8 @@ export interface GameState {
   /** 보관 중이라 덱에서 빠져 있는 카드 id */
   heldCards: Record<string, number[]>;
   loanRequest: LoanRequest | null;
+  /** 게임 종료 보상 (서버가 계산) */
+  rewards?: Record<string, { rank: number; coins: number; playCoins: number; rankCoins: number; trophies: number }>;
 }
 
 export type GameAction =
@@ -200,7 +206,8 @@ export type GameEvent =
   | { type: 'gameover'; winner: string | null; ranking: string[] }
   | { type: 'waiver'; player: string; tile: number }
   | { type: 'item'; player: string; item: ItemId; action: 'gain' | 'use' | 'lost' | 'blocked' | 'stolen'; target?: string; text: string }
-  | { type: 'freeze'; player: string; skipped?: boolean };
+  | { type: 'freeze'; player: string; skipped?: boolean }
+  | { type: 'pet'; player: string; pet: string; text: string; delta?: number };
 
 export interface ServerGameMessage {
   state: GameState;

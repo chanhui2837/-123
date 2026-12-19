@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
 import type { Repo, UserDoc } from './db.js';
 import { DEFAULT_SETTINGS } from './db.js';
+import { WELCOME_COINS } from '../shared/shop.js';
 
 export const COOKIE = 'wm_token';
 const SECRET = process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'dev-secret-change-me');
@@ -83,6 +84,11 @@ export function newUser(username: string, passwordHash: string, nickname: string
     stats: { plays: 0, wins: 0, playMs: 0 },
     friends: [],
     tutorialDone: false,
+    coins: WELCOME_COINS,
+    trophies: 0,
+    ownedPieces: [],
+    ownedPets: [],
+    pet: null,
     createdAt: now,
     lastLoginAt: now,
   };
@@ -125,6 +131,11 @@ export function publicUser(u: UserDoc) {
     settings: { ...DEFAULT_SETTINGS, ...u.settings },
     stats: { ...u.stats, winRate: plays ? Math.round((u.stats.wins / plays) * 1000) / 10 : 0 },
     tutorialDone: u.tutorialDone,
+    coins: u.coins ?? 0,
+    trophies: u.trophies ?? 0,
+    ownedPieces: u.ownedPieces ?? [],
+    ownedPets: u.ownedPets ?? [],
+    pet: u.pet ?? null,
     createdAt: u.createdAt,
   };
 }

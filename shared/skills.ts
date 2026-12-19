@@ -51,9 +51,18 @@ export interface SkillDef {
   desc: string;
   category: SkillCategory;
   effect: SkillEffect;
+  /** 상점 말: 효과가 여러 개 */
+  extra?: SkillEffect[];
 }
 
-const S = (category: SkillCategory, name: string, desc: string, effect: SkillEffect): SkillDef => ({ category, name, desc, effect });
+const S = (category: SkillCategory, name: string, desc: string, effect: SkillEffect, ...extra: SkillEffect[]): SkillDef => ({ category, name, desc, effect, ...(extra.length ? { extra } : {}) });
+
+export function skillEffects(s: SkillDef | null | undefined): SkillEffect[] {
+  return s ? [s.effect, ...(s.extra ?? [])] : [];
+}
+export function hasEffect(s: SkillDef | null | undefined, kind: SkillEffect['kind']) {
+  return skillEffects(s).some((e) => e.kind === kind);
+}
 
 export const SKILLS: Record<string, SkillDef> = {
   car: S('돈', '니트로 부스터', '더블이 나올 때마다 은행에서 5만원을 받아요.', { kind: 'doubleBonus', amount: 50 }),
@@ -98,6 +107,19 @@ export const SKILLS: Record<string, SkillDef> = {
   fanowl: S('공격', '선풍기 태풍', '땅을 2개 살 때마다 40% 확률로 무작위 상대 1명을 얼려요.', { kind: 'buyStreak', every: 2, chance: 40, action: 'freeze' }),
   bungeoppang: S('아이템', '붕어빵 틀', '아이템 카드를 4장까지 가질 수 있고, 땅을 살 때 25% 확률로 아이템을 1장 더 받아요.', { kind: 'itemBag', slots: 4, extra: 25 }),
   ramenoctopus: S('공격', '먹물 발사', '더블이 나오면 무작위 상대 1명을 먹물로 얼려 다음 차례를 쉬게 해요.', { kind: 'doublePunish', action: 'freeze' }),
+  // ---- 상점 말 (등급이 높을수록 효과가 조금 더 좋거나 2~3개) ----
+  skateboard: S('이동', '킥플립', '주사위 합이 6, 8, 11이면 한 번 더 굴려요.', { kind: 'sumExtraRoll', sums: [6, 8, 11] }),
+  hamster: S('아이템', '볼주머니', '아이템 카드를 4장까지 가질 수 있고, 땅을 살 때 40% 확률로 아이템을 1장 더 받아요.', { kind: 'itemBag', slots: 4, extra: 40 }),
+  bee: S('공격', '벌침', '내 땅에 통행료를 낸 상대는 40% 확률로 얼어서 다음 차례를 쉬어요.', { kind: 'tollPunish', chance: 40, action: 'freeze' }),
+  snowman: S('공격', '눈보라', '땅을 2개 살 때마다 60% 확률로 무작위 상대 1명을 얼려요.', { kind: 'buyStreak', every: 2, chance: 60, action: 'freeze' }),
+  shark: S('공격', '피 냄새', '상대 땅에 멈추면 25% 확률로 강제 인수하고, 같은 칸 상대의 아이템을 빼앗아요.', { kind: 'takeover', chance: 25 }, { kind: 'landSteal' }),
+  samurai: S('공격', '일섬', '내 땅에 통행료를 낸 상대를 25% 확률로 무인도로 보내고, 내가 통행료를 내면 15% 확률로 땅 주인을 얼려요.', { kind: 'tollPunish', chance: 25, action: 'island' }, { kind: 'payPunish', chance: 15, action: 'freeze' }),
+  golem: S('방어', '철벽', '상대의 공격 아이템·스킬을 튕겨내고, 반액대매출로부터 땅을 지켜요.', { kind: 'attackShield' }, { kind: 'propertyGuard' }),
+  kraken: S('아이템', '심연의 촉수', '지나치거나 같은 칸에 멈춘 상대의 아이템을 빼앗고, 아이템을 4장까지 가질 수 있어요.', { kind: 'passSteal' }, { kind: 'landSteal' }, { kind: 'itemBag', slots: 4, extra: 0 }),
+  thunderbird: S('공격', '번개 날개', '더블이 나오면 2칸 더 가고, 무작위 상대 1명을 번개로 무인도에 보내요.', { kind: 'doublePunish', action: 'island' }, { kind: 'stepBonus', when: 'double', steps: 2 }),
+  goldcarriage: S('건설', '황금 바퀴', '월급을 5만원 더 받고, 후반전에 출발지를 지날 때마다 내 도시에 무료 건설해요.', { kind: 'lapBuild' }, { kind: 'salaryBonus', amount: 50 }),
+  dragonking: S('돈', '용궁의 위엄', '받는 통행료가 20% 늘고(은행 지급), 통행료를 낸 상대는 30% 확률로 얼어요.', { kind: 'tollBonus', pct: 20 }, { kind: 'tollPunish', chance: 30, action: 'freeze' }),
+  starwhale: S('아이템', '은하 항해', '출발지를 지날 때마다 아이템을 받고, 무인도에 60% 확률로 안 갇히며, 더블 3번이면 우주정거장으로 가요.', { kind: 'itemOnLap', every: 1 }, { kind: 'islandDodge', chance: 60 }, { kind: 'tripleSpace' }),
   ricecooker: S('돈', '취사 완료', '2바퀴째마다 밥솥 보너스 15만원을 받아요.', { kind: 'lapJackpot', every: 2, amount: 150 }),
 };
 

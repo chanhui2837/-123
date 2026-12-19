@@ -8,6 +8,8 @@ import { PIECES } from '@shared/pieces';
 import { CATEGORY_COLOR, CUSTOM_SKILL, SKILLS } from '@shared/skills';
 import { ITEMS, ITEM_IDS, ITEM_SLOTS } from '@shared/items';
 import { ItemCardView } from '../game/Items';
+import { GRADE_ORDER, GRADES, PETS, RANK_COINS, SHOP_PIECES, TIERS, TROPHY_TABLE, isShopPiece, pieceGrade } from '@shared/shop';
+import { GradeBadge, PetView } from '../components/Grade';
 import { sound } from '../sound';
 
 const TUTORIAL = [
@@ -23,7 +25,7 @@ const TUTORIAL = [
 
 export default function Rules() {
   const { go } = useApp();
-  const [tab, setTab] = useState<'tutorial' | 'rules' | 'board' | 'cards' | 'skills' | 'items'>('tutorial');
+  const [tab, setTab] = useState<'tutorial' | 'rules' | 'board' | 'cards' | 'skills' | 'items' | 'shop'>('tutorial');
   const [step, setStep] = useState(0);
   const cities = TILES.filter((t) => t.kind === 'city');
   const specials = TILES.filter((t) => t.kind === 'special');
@@ -38,6 +40,7 @@ export default function Rules() {
             ['cards', '황금열쇠'],
             ['skills', '말 스킬'],
             ['items', '아이템 카드'],
+            ['shop', '상점·펫·트로피'],
           ] as const
         ).map(([k, l]) => (
           <button
@@ -210,7 +213,7 @@ export default function Rules() {
                 <PresetSvg id={p.id} size={48} />
                 <div className="min-w-0">
                   <div className="text-xs text-white/50">
-                    {p.name} · {p.category}
+                    {p.name} · {p.category} {isShopPiece(p.id) && <GradeBadge grade={pieceGrade(p.id)} />}
                   </div>
                   <div className="font-bold text-fuchsia-200">
                     {SKILLS[p.id]?.name}{' '}
@@ -251,6 +254,67 @@ export default function Rules() {
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {tab === 'shop' && (
+        <div className="space-y-4">
+          <div className="panel p-4 text-sm leading-relaxed text-white/80">
+            <div className="mb-1 font-display text-xl text-gold-300">🪙 코인</div>
+            게임을 하면서 월급·땅 구매·건설·통행료 수입·아이템 사용으로 코인이 모이고, 게임이 끝나면 순위 코인을 더해 받아요. 코인으로 상점에서 말과 펫을 살 수 있어요. 봇이 있는 게임은 코인 70%.
+          </div>
+          <div className="panel overflow-x-auto p-4">
+            <div className="mb-2 font-display text-xl text-gold-300">🏆 트로피</div>
+            <table className="w-full min-w-[420px] text-center text-sm">
+              <thead className="text-white/50">
+                <tr>
+                  <th className="text-left">인원</th>
+                  <th>1등</th>
+                  <th>2등</th>
+                  <th>3등</th>
+                  <th>4등</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[2, 3, 4].map((n) => (
+                  <tr key={n} className="border-t border-white/10">
+                    <td className="py-1.5 text-left font-bold">{n}명</td>
+                    {[0, 1, 2, 3].map((i) => (
+                      <td key={i}>{i < n ? `${TROPHY_TABLE[n][i] > 0 ? '+' : ''}${TROPHY_TABLE[n][i]} 🏆 / 🪙${RANK_COINS[n][i]}` : '-'}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="mt-2 text-xs text-white/50">
+              봇이 있는 게임은 트로피 절반. 트로피는 0 아래로 내려가지 않아요. 티어: {TIERS.map((t) => `${t.emoji}${t.name} ${t.min}+`).join(' · ')}
+            </div>
+          </div>
+          <div className="panel p-4 text-sm text-white/80">
+            <div className="mb-2 font-display text-xl text-gold-300">💎 등급</div>
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {GRADE_ORDER.map((g) => (
+                <GradeBadge key={g} grade={g} />
+              ))}
+            </div>
+            등급은 드문 정도·가격·능력에 맞춰 정해져요. 높은 등급일수록 비싸고 능력이 조금 더 좋거나 여러 개지만, 게임이 무너지지 않게 적당한 선으로 맞췄어요. 기본 말 43종은 {GRADES.common.name} 등급(무료), 상점 말 {Object.keys(SHOP_PIECES).length}종은 {GRADES.rare.name}~{GRADES.transcendent.name}이에요.
+          </div>
+          <div className="panel p-4">
+            <div className="mb-2 font-display text-xl text-gold-300">🐾 펫 (일반·스페셜 모두 작동)</div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {PETS.map((pt) => (
+                <div key={pt.id} className="flex items-center gap-2 rounded-xl bg-white/5 p-2">
+                  <PetView pet={pt} size={36} />
+                  <div className="min-w-0 text-xs">
+                    <div className="font-bold">
+                      {pt.name} <GradeBadge grade={pt.grade} /> <span className="text-gold-200">🪙{pt.price.toLocaleString()}</span>
+                    </div>
+                    <div className="text-white/60">{pt.desc}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}

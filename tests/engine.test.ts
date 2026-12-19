@@ -5,6 +5,7 @@ import { botDecide, botEvaluateLoan, botEvaluateTrade, botProposeTrade } from '.
 import { PIECES } from '../shared/pieces.js';
 import { SKILLS } from '../shared/skills.js';
 import { ITEMS } from '../shared/items.js';
+import { PETS, SHOP_PIECES, computeRewards, GRADE_ORDER } from '../shared/shop.js';
 
 let passed = 0;
 let failed = 0;
@@ -294,7 +295,8 @@ export function runSkillTests() {
   };
   const C = START_CASH_2P;
   const r0 = seqRng([0]);
-  check('말 43종 모두 스킬 보유', PIECES.every((p) => !!SKILLS[p.id]) && PIECES.length === 43);
+  check('말 55종(기본 43 + 상점 12) 모두 스킬 보유', PIECES.every((p) => !!SKILLS[p.id]) && PIECES.length === 55);
+  check('상점 말은 모두 프리미엄 카테고리', Object.keys(SHOP_PIECES).every((id) => PIECES.find((p) => p.id === id)?.category === '프리미엄'));
   const money = Object.values(SKILLS).filter((s) => s.category === '돈').length;
   check('돈과 관련 없는 스킬이 절반 이상', money < Object.keys(SKILLS).length / 2, `돈 스킬 ${money}개`);
   check('아이템 13종', Object.keys(ITEMS).length === 13);
@@ -524,8 +526,8 @@ export function runSkillTests() {
   {
     let st = withItem('dice');
     check('조작 주사위: 잘못된 눈 거부', !act(st, 'A', { type: 'USE_ITEM', index: 0, dice: [0, 7] }).ok);
-    st = act(st, 'A', { type: 'USE_ITEM', index: 0, dice: [3, 4] }).state;
-    check('조작 주사위: 원하는 눈', P(act(st, 'A', { type: 'ROLL' }, dice(1, 1)).state, 'A').pos === 7);
+    st = act(st, 'A', { type: 'USE_ITEM', index: 0, dice: [2, 4] }).state;
+    check('조작 주사위: 원하는 눈', P(act(st, 'A', { type: 'ROLL' }, dice(1, 1)).state, 'A').pos === 6);
   }
   {
     const st = withItem('island');
@@ -609,6 +611,101 @@ export function runSkillTests() {
     const st2 = withItem('shield');
     check('아이템 버리기', P(act(st2, 'B', { type: 'DISCARD_ITEM', index: 0 }).state, 'B').items.length === 0 || !act(st2, 'B', { type: 'DISCARD_ITEM', index: 0 }).ok);
     check('내 아이템 버리기', P(act(st2, 'A', { type: 'DISCARD_ITEM', index: 0 }).state, 'A').items.length === 0);
+  }
+}
+
+
+export function runShopTests() {
+  const mk = (pet: string | null, n = 2, special = false) => {
+    const ids = ['A', 'B', 'C', 'D'].slice(0, n);
+    const st = createGame(
+      'gp',
+      ids.map((id, i) => ({ id, userId: `u${id}`, name: id, isBot: false, piece: { kind: 'preset' as const, id: 'rocket' }, pet: i === 0 ? pet : null })),
+      { maxRounds: 0, turnTimeoutSec: 60, halves: false, special },
+      'party',
+    );
+    st.players.sort((a, b) => a.id.localeCompare(b.id));
+    st.current = 0;
+    return st;
+  };
+  const C = START_CASH_2P;
+  check('펫 11종, 기본 제공 없음(모두 가격 있음)', PETS.length === 11 && PETS.every((p) => p.price > 0));
+  for (const list of [PETS.map((p) => [p.grade, p.price] as const), Object.values(SHOP_PIECES).map((p) => [p.grade, p.price] as const)]) {
+    const ok = list.every(([g, pr]) => list.every(([g2, pr2]) => GRADE_ORDER.indexOf(g) <= GRADE_ORDER.indexOf(g2) || pr > pr2));
+    check('등급이 높을수록 가격이 비쌈', ok);
+  }
+  check('개구리: 시작 자금 +10만 (일반 모드에서도)', P(mk('frog'), 'A').cash === C + 100 && P(mk('frog'), 'B').cash === C);
+  {
+    const st = mk('chick');
+    P(st, 'A').pos = 36;
+    check('병아리: 월급 +2만', P(act(st, 'A', { type: 'ROLL' }, dice(3, 4)).state, 'A').cash === C + 220);
+  }
+  {
+    const st = mk('puppy');
+    own(st, 3, 'B', { hotel: true });
+    const s1 = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
+    check('강아지 펫: 통행료 5% 할인', P(s1, 'A').cash === C - 427 && P(s1, 'B').cash === C + 427, `${P(s1, 'A').cash}`);
+  }
+  {
+    const st = mk(null);
+    P(st, 'B').pet = 'owl';
+    own(st, 3, 'B', { hotel: true });
+    const s1 = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
+    check('부엉이 펫: 받는 통행료 +6% (은행 지급)', P(s1, 'B').cash === C + 450 + 27 && P(s1, 'A').cash === C - 450);
+  }
+  {
+    const st = mk('kitten');
+    P(st, 'A').pos = 35;
+    const s1 = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
+    check('아기 고양이: 기금 절반', P(s1, 'A').cash === C - 75 && s1.fund === 75);
+  }
+  {
+    const st = mk('babyunicorn');
+    P(st, 'A').pos = ISLAND_INDEX;
+    P(st, 'A').islandTurns = 3;
+    const s1 = act(st, 'A', { type: 'ROLL' }, dice(2, 6)).state;
+    check('아기 유니콘: 6이면 무인도 탈출', P(s1, 'A').islandTurns === 0 && P(s1, 'A').freedRoll);
+  }
+  {
+    const st = mk('parrot');
+    st.deck = [4, ...st.deck.filter((c) => c !== 4)];
+    check('앵무새: 더블 +2만', P(act(st, 'A', { type: 'ROLL' }, dice(1, 1)).state, 'A').cash === C + 20 + 50);
+  }
+  {
+    const st = mk('babyfox');
+    st.deck = [12, ...st.deck.filter((c) => c !== 12)];
+    check('아기 여우: 지출 황금열쇠 절반', P(act(st, 'A', { type: 'ROLL' }, dice(1, 1)).state, 'A').cash === C - 50);
+  }
+  // 코인 적립
+  {
+    let st = mk(null);
+    st = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
+    st = act(st, 'A', { type: 'BUY' }).state;
+    check('땅을 사면 게임 코인 +2', P(st, 'A').coins === 2);
+  }
+  // 트로피·코인 보상표
+  {
+    const st = mk(null, 2);
+    st.status = 'finished';
+    st.ranking = ['A', 'B'];
+    P(st, 'A').coins = 30;
+    const r = computeRewards(st);
+    check('2인: 1등 +10, 2등 -3', r.A.trophies === 10 && r.B.trophies === -3);
+    check('코인 = 게임 중 코인 + 순위 코인', r.A.coins === 30 + 60 && r.B.coins === 20);
+    const s3 = mk(null, 3);
+    s3.ranking = ['B', 'A', 'C'];
+    const r3 = computeRewards(s3);
+    check('3인: 10 / 0 / -5', r3.B.trophies === 10 && r3.A.trophies === 0 && r3.C.trophies === -5);
+    const s4 = mk(null, 4);
+    s4.ranking = ['A', 'B', 'C', 'D'];
+    const r4 = computeRewards(s4);
+    check('4인: 12 / 4 / -2 / -6', [r4.A, r4.B, r4.C, r4.D].map((x) => x.trophies).join() === '12,4,-2,-6');
+    const sb = mk(null, 2);
+    P(sb, 'B').isBot = true;
+    P(sb, 'B').userId = null;
+    sb.ranking = ['A', 'B'];
+    const rb = computeRewards(sb);
+    check('봇 게임: 트로피 절반·코인 70%, 봇은 보상 없음', rb.A.trophies === 5 && rb.A.coins === 42 && !rb.B);
   }
 }
 

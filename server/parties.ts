@@ -5,12 +5,14 @@ import type { BotLevel, PieceRef } from '../shared/types.js';
 import type { NewPlayer } from '../shared/engine.js';
 import type { GameManager } from './games.js';
 import type { UserDoc } from './db.js';
+import { canUsePiece, petById } from '../shared/shop.js';
 
 export interface Member {
   userId: string;
   nickname: string;
   avatar: string | null;
   piece: PieceRef;
+  pet: string | null;
   ready: boolean;
   online: boolean;
   goneTimer?: NodeJS.Timeout;
@@ -36,7 +38,13 @@ const BOT_PIECES = ['robot', 'ufo', 'dragon', 'rocket', 'tank', 'penguin'];
 
 export function pieceRefFor(u: UserDoc): PieceRef {
   if (u.piece.kind === 'custom' && u.customPiece) return { kind: 'custom', userId: u._id, rev: u.customRev };
-  return { kind: 'preset', id: u.piece.kind === 'preset' ? u.piece.id : 'car' };
+  const id = u.piece.kind === 'preset' ? u.piece.id : 'car';
+  return { kind: 'preset', id: canUsePiece({ kind: 'preset', id }, u.ownedPieces ?? []) ? id : 'car' };
+}
+
+/** 장착한 펫 (가지고 있을 때만) */
+export function petFor(u: UserDoc): string | null {
+  return u.pet && (u.ownedPets ?? []).includes(u.pet) && petById(u.pet) ? u.pet : null;
 }
 
 function newCode(existing: Set<string>) {
@@ -131,7 +139,7 @@ export class PartyManager {
   private addMember(socket: Socket, p: Party, u: UserDoc) {
     let m = p.members.find((x) => x.userId === u._id);
     if (!m) {
-      m = { userId: u._id, nickname: u.nickname, avatar: u.avatar, piece: pieceRefFor(u), ready: u._id === p.hostId, online: true };
+      m = { userId: u._id, nickname: u.nickname, avatar: u.avatar, piece: pieceRefFor(u), pet: petFor(u), ready: u._id === p.hostId, online: true };
       p.members.push(m);
     }
     clearTimeout(m.goneTimer);
@@ -279,7 +287,7 @@ export class PartyManager {
     const offline = p.members.filter((m) => !m.online);
     if (offline.length) throw new Error(`${offline.map((m) => m.nickname).join(', ')}님의 연결이 끊겨 있습니다.`);
     const players: NewPlayer[] = [
-      ...p.members.map((m) => ({ id: m.userId, userId: m.userId, name: m.nickname, isBot: false, piece: m.piece, avatar: m.avatar ? `/api/avatar/${m.userId}` : null })),
+      ...p.members.map((m) => ({ id: m.userId, userId: m.userId, name: m.nickname, isBot: false, piece: m.piece, pet: m.pet, avatar: m.avatar ? `/api/avatar/${m.userId}` : null })),
       ...p.bots.map((b) => ({ id: b.id, userId: null, name: b.name, isBot: true, botLevel: b.level, piece: { kind: 'preset' as const, id: b.piece } })),
     ];
     const st = await this.games.create(players, p.settings, p.quick ? 'quick' : 'party', p.name);

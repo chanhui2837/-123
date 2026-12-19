@@ -34,8 +34,9 @@ import type {
   TradeTerms,
   BotLevel,
 } from './types.js';
-import { skillForPiece, type Punish, type SkillDef } from './skills.js';
+import { skillEffects, skillForPiece, type Punish, type SkillDef, type SkillEffect } from './skills.js';
 import { ITEMS, ITEM_SLOTS, drawItemId, type ItemId } from './items.js';
+import { PLAY_COINS, petById, type PetEffect } from './shop.js';
 
 export type Rng = (maxExclusive: number) => number;
 export const defaultRng: Rng = (n) => Math.floor(Math.random() * n);
@@ -51,6 +52,7 @@ export interface NewPlayer {
   botLevel?: BotLevel;
   piece: PieceRef;
   avatar?: string | null;
+  pet?: string | null;
 }
 
 function freshSpecial() {
@@ -95,6 +97,8 @@ export function createGame(
     loan: null,
     loanUsed: false,
     ...freshSpecial(),
+    pet: p.pet ?? null,
+    coins: 0,
   }));
   const st: GameState = {
     id,
@@ -126,6 +130,13 @@ export function createGame(
     loanRequest: null,
   };
   log(st, `게임 시작! 순서: ${ps.map((p) => p.name).join(' → ')} · 시작 자금 ${formatMoney(cash)}원`, 'system');
+  for (const p of ps) {
+    const pd = petById(p.pet);
+    if (!pd) continue;
+    const sc = petEff(p, 'startCash');
+    log(st, `${pd.emoji} ${p.name}님의 펫 「${pd.name}」(${pd.ability})이(가) 함께해요.${sc ? ` 시작 자금 +${formatMoney(sc.amount)}원!` : ''}`, 'pet', p.id);
+    if (sc) p.cash += sc.amount;
+  }
   if (st.settings.special) {
     log(st, `✨ 스페셜 모드! 말마다 스킬이 있어요: ${ps.map((p) => `${p.name}(${skillForPiece(p.piece)?.name ?? '없음'})`).join(', ')}`, 'skill');
     log(st, `🃏 땅을 살 때마다 아이템 카드를 받아요. (최대 ${ITEM_SLOTS}장, 내 차례에 주사위를 굴리기 전 1장씩 사용)`, 'item');
@@ -266,9 +277,9 @@ export function skillOf(st: GameState, p: PlayerState): SkillDef | null {
   return skillForPiece(p.piece);
 }
 
-function eff<K extends SkillDef['effect']['kind']>(st: GameState, p: PlayerState, kind: K): Extract<SkillDef['effect'], { kind: K }> | null {
-  const s = skillOf(st, p);
-  return s && s.effect.kind === kind ? (s.effect as any) : null;
+function eff<K extends SkillEffect['kind']>(st: GameState, p: PlayerState, kind: K): Extract<SkillEffect, { kind: K }> | null {
+  const e = skillEffects(skillOf(st, p)).find((x) => x.kind === kind);
+  return (e as any) ?? null;
 }
 
 /** 스킬 발동: 은행에서 돈을 받는 경우 amount > 0 */
@@ -283,12 +294,51 @@ function fireSkill(st: GameState, p: PlayerState, ev: GameEvent[], text: string,
   log(st, `✨ ${p.name}님의 스킬 「${s.name}」 발동! ${text}${amount > 0 ? ` (+${formatMoney(amount)}원)` : ''}`, 'skill', p.id);
 }
 
+// ------------------------------------------------------------
+// 펫 (일반·스페셜 모두)
+// ------------------------------------------------------------
+function petEff<K extends PetEffect['kind']>(p: PlayerState, kind: K): Extract<PetEffect, { kind: K }> | null {
+  const pd = petById(p.pet);
+  return (pd?.effects.find((e) => e.kind === kind) as any) ?? null;
+}
+
+function firePet(st: GameState, p: PlayerState, ev: GameEvent[], text: string, amount = 0) {
+  const pd = petById(p.pet);
+  if (!pd) return;
+  ev.push({ type: 'pet', player: p.id, pet: pd.id, text, delta: amount || undefined });
+  if (amount > 0) {
+    p.cash += amount;
+    ev.push({ type: 'money', player: p.id, delta: amount, reason: pd.name });
+  }
+  log(st, `${pd.emoji} ${p.name}님의 펫 「${pd.name}」: ${text}${amount > 0 ? ` (+${formatMoney(amount)}원)` : ''}`, 'pet', p.id);
+}
+
+/** 펫 할인 적용 */
+function petCut(st: GameState, p: PlayerState, kind: 'tollCut' | 'fundCut' | 'cardCut', amount: number, ev: GameEvent[], what: string) {
+  const e = petEff(p, kind);
+  if (!e || amount <= 0) return amount;
+  const cut = Math.round((amount * e.pct) / 100);
+  if (cut <= 0) return amount;
+  firePet(st, p, ev, `${what} ${formatMoney(cut)}원 할인`);
+  return amount - cut;
+}
+
+/** 게임 중 코인 적립 */
+function earnCoins(p: PlayerState, n: number) {
+  if (p.isBot) return;
+  p.coins = Math.min(PLAY_COINS.cap, (p.coins ?? 0) + n);
+}
+
 function diceSkills(st: GameState, p: PlayerState, d: [number, number], ev: GameEvent[]) {
   const s = skillOf(st, p);
   if (!s) return;
-  const e = s.effect;
   const sum = d[0] + d[1];
   const dbl = d[0] === d[1];
+  for (const e of skillEffects(s)) diceEffect(st, p, s, e, d, sum, dbl, ev);
+}
+
+function diceEffect(st: GameState, p: PlayerState, s: SkillDef, e: SkillEffect, d: [number, number], sum: number, dbl: boolean, ev: GameEvent[]) {
+  void d;
   if (e.kind === 'doubleBonus' && dbl) fireSkill(st, p, ev, '더블!', e.amount);
   else if (e.kind === 'sumBonus' && e.sums.includes(sum)) fireSkill(st, p, ev, `주사위 합 ${sum}!`, e.amount);
   else if (e.kind === 'itemOnDouble' && dbl) {
@@ -328,7 +378,7 @@ function randomOpponent(st: GameState, p: PlayerState) {
 function blocked(st: GameState, target: PlayerState, ev: GameEvent[], via: string, property = false): boolean {
   const s = skillOf(st, target);
   if (!s) return false;
-  if (s.effect.kind === 'attackShield' || (property && s.effect.kind === 'propertyGuard')) {
+  if (eff(st, target, 'attackShield') || (property && eff(st, target, 'propertyGuard'))) {
     fireSkill(st, target, ev, `「${via}」 공격을 막았다!`);
     return true;
   }
@@ -518,6 +568,11 @@ function paySalary(st: GameState, p: PlayerState, ev: GameEvent[]) {
   p.laps++;
   ev.push({ type: 'salary', player: p.id, amount: SALARY });
   log(st, `${p.name}님이 출발지를 지나 월급 ${formatMoney(SALARY)}원을 받았습니다.`, 'money', p.id);
+  earnCoins(p, PLAY_COINS.salary);
+  const ps = petEff(p, 'salaryPlus');
+  if (ps) firePet(st, p, ev, '월급 보너스!', ps.amount);
+  const lc = petEff(p, 'lapCash');
+  if (lc && p.laps % lc.every === 0) firePet(st, p, ev, `${p.laps}바퀴째!`, lc.amount);
   const sb = eff(st, p, 'salaryBonus');
   if (sb) fireSkill(st, p, ev, '월급 보너스!', sb.amount);
   const lj = eff(st, p, 'lapJackpot');
@@ -784,6 +839,11 @@ function nextTurn(st: GameState, ev: GameEvent[], skips = 0) {
     const mine = totalAssets(st, p.id);
     if (alivePlayers(st).every((o) => o.id === p.id || totalAssets(st, o.id) > mine)) fireSkill(st, p, ev, '꼴찌 위로금!', cb.amount);
   }
+  const pcb = petEff(p, 'comebackCash');
+  if (pcb && alivePlayers(st).length > 1) {
+    const mine = totalAssets(st, p.id);
+    if (alivePlayers(st).every((o) => o.id === p.id || totalAssets(st, o.id) > mine)) firePet(st, p, ev, '꼴찌 응원!', pcb.amount);
+  }
   if (p.loan && st.round > p.loan.dueRound) {
     const amount = p.loan.amount;
     p.loan = null;
@@ -871,9 +931,12 @@ function resolveTile(st: GameState, p: PlayerState, ev: GameEvent[], depth = 0, 
       break;
     }
     case 'fundPay':
-      log(st, `${p.name}님이 사회복지기금 ${formatMoney(FUND_PAY)}원을 냅니다.`, 'money', p.id);
-      ev.push({ type: 'fund', player: p.id, amount: FUND_PAY, receive: false });
-      chargeCurrent(st, p, FUND_PAY, 'fund', '사회복지기금', ev);
+      {
+        const fee = petCut(st, p, 'fundCut', FUND_PAY, ev, '기금');
+        log(st, `${p.name}님이 사회복지기금 ${formatMoney(fee)}원을 냅니다.`, 'money', p.id);
+        ev.push({ type: 'fund', player: p.id, amount: fee, receive: false });
+        chargeCurrent(st, p, fee, 'fund', '사회복지기금', ev);
+      }
       break;
     case 'key': {
       if (eff(st, p, 'itemOnKey')) {
@@ -923,6 +986,7 @@ function resolveTile(st: GameState, p: PlayerState, ev: GameEvent[], depth = 0, 
             fireSkill(st, p, ev, `${tile.name} 통행료 ${formatMoney(amount)}원을 피했다!`);
             break;
           }
+          amount = petCut(st, p, 'tollCut', amount, ev, '통행료');
         }
         if (amount === 0) log(st, `${tile.name}은(는) 전반전이라 통행료가 없습니다.`, 'info', p.id);
         else if (p.waiverCards > 0) {
@@ -944,6 +1008,12 @@ function payToll(st: GameState, p: PlayerState, ownerId: string, tile: number, a
   if (tb && (!tb.specialOnly || TILES[tile].kind === 'special') && (tb.group == null || TILES[tile].group === tb.group)) {
     fireSkill(st, owner, ev, `${TILES[tile].name} 통행료 ${tb.pct}% 추가!`, Math.round((amount * tb.pct) / 100));
   }
+  const pb = petEff(owner, 'tollBonus');
+  if (pb) {
+    const extra = Math.round((amount * pb.pct) / 100);
+    if (extra > 0) firePet(st, owner, ev, `통행료 ${pb.pct}% 추가!`, extra);
+  }
+  earnCoins(owner, PLAY_COINS.tollIn);
   const paid = chargeCurrent(st, p, amount, ownerId, `${TILES[tile].name} 통행료`, ev);
   if (paid) afterTollPaid(st, p, ownerId, ev);
 }
@@ -998,7 +1068,7 @@ function drawCard(st: GameState, p: PlayerState, ev: GameEvent[], depth: number)
       give(st, p, e.amount, card.title, ev);
       break;
     case 'pay':
-      chargeCurrent(st, p, e.amount, 'bank', card.title, ev);
+      chargeCurrent(st, p, petCut(st, p, 'cardCut', e.amount, ev, card.title), 'bank', card.title, ev);
       break;
     case 'collectAll': {
       const bb = eff(st, p, 'birthdayBoost');
@@ -1014,7 +1084,7 @@ function drawCard(st: GameState, p: PlayerState, ev: GameEvent[], depth: number)
       }
       const c = buildingCounts(st, p.id);
       const amount = c.villa * e.villa + c.building * e.building + c.hotel * e.hotel;
-      if (amount > 0) chargeCurrent(st, p, amount, 'bank', card.title, ev);
+      if (amount > 0) chargeCurrent(st, p, petCut(st, p, 'cardCut', amount, ev, card.title), 'bank', card.title, ev);
       else log(st, `${p.name}님은 건물이 없어 낼 돈이 없습니다.`, 'info', p.id);
       break;
     }
@@ -1149,9 +1219,13 @@ export function applyAction(orig: GameState, actorId: string, action: GameAction
         ev.push({ type: 'dice', player: actor.id, dice: d, double: dbl });
         log(st, `🎲 ${actor.name}님이 ${d[0]} + ${d[1]} = ${d[0] + d[1]}${dbl ? ' (더블!)' : ''}`, 'info', actor.id);
         diceSkills(st, actor, d, ev);
+        const pdc = petEff(actor, 'doubleCash');
+        if (pdc && dbl) firePet(st, actor, ev, '더블!', pdc.amount);
 
         if (actor.islandTurns > 0) {
-          if (dbl) {
+          const lucky = !dbl && !!petEff(actor, 'islandLuck') && (d[0] === 6 || d[1] === 6);
+          if (lucky) firePet(st, actor, ev, '주사위 6! 무인도 탈출');
+          if (dbl || lucky) {
             actor.islandTurns = 0;
             actor.freedRoll = true;
             actor.doubles = 0;
@@ -1209,6 +1283,7 @@ export function applyAction(orig: GameState, actorId: string, action: GameAction
         st.props[String(tile)] = { owner: actor.id, villas: 0, building: false, hotel: false, boughtTurn: st.turnCounter };
         ev.push({ type: 'buy', player: actor.id, tile, price }, { type: 'money', player: actor.id, delta: -price, reason: `${t.name} 구매` });
         log(st, `🏠 ${actor.name}님이 ${t.name}을(를) ${formatMoney(price)}원에 구매했습니다.`, 'buy', actor.id);
+        earnCoins(actor, PLAY_COINS.buy);
         st.phase = 'roll';
         st.pending = null;
         if (st.settings.special) afterBuy(st, actor, tile, price < t.price!, ev);
@@ -1252,6 +1327,7 @@ export function applyAction(orig: GameState, actorId: string, action: GameAction
           o.hotel = true;
         }
         ev.push({ type: 'build', player: actor.id, tile, kind: action.kind, cost }, { type: 'money', player: actor.id, delta: -cost, reason: '건설' });
+        earnCoins(actor, PLAY_COINS.build);
         const label = action.kind === 'villa' ? `별장(${o.villas}채)` : action.kind === 'building' ? '빌딩' : '호텔';
         log(st, `🏗️ ${actor.name}님이 ${TILES[tile].name}에 ${label}을(를) 지었습니다. (${formatMoney(cost)}원 · 통행료 ${formatMoney(tollFor(tile, o))}원)`, 'build', actor.id);
         break;
@@ -1585,6 +1661,7 @@ function useItem(st: GameState, actor: PlayerState, action: Extract<GameAction, 
   // 카드 소모 (분열 스킬은 확률로 남김)
   actor.items.splice(idx, 1);
   actor.itemUsedTurn = st.turnCounter;
+  earnCoins(actor, PLAY_COINS.item);
   ev.push({ type: 'item', player: actor.id, item: id, action: 'use', target: target?.id, text: def.name });
   log(st, `🃏 ${actor.name}님이 「${def.emoji} ${def.name}」 카드를 썼습니다!${target ? ` (대상: ${target.name})` : ''}`, 'item', actor.id);
 
@@ -1817,6 +1894,7 @@ export function estimateAnimMs(events: GameEvent[]): number {
         ms += e.skipped ? 1100 : 700;
         break;
       case 'skill':
+      case 'pet':
         ms += 750;
         break;
       default:

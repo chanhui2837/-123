@@ -13,6 +13,8 @@ import Rules from './pages/Rules';
 import Records from './pages/Records';
 import PieceEditor from './pages/PieceEditor';
 import GamePage from './game/GamePage';
+import Shop from './pages/Shop';
+import Ranking from './pages/Ranking';
 
 export default function App() {
   const { me, route, go, connected, dbMode } = useApp();
@@ -77,6 +79,12 @@ export default function App() {
       break;
     case 'rules':
       page = <Rules />;
+      break;
+    case 'shop':
+      page = <Shop />;
+      break;
+    case 'ranking':
+      page = <Ranking />;
       break;
     case 'records':
       page = <Records />;

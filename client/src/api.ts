@@ -21,6 +21,11 @@ export interface Me {
   settings: UserSettings;
   stats: { plays: number; wins: number; playMs: number; winRate: number };
   tutorialDone: boolean;
+  coins: number;
+  trophies: number;
+  ownedPieces: string[];
+  ownedPets: string[];
+  pet: string | null;
   createdAt: string;
 }
 

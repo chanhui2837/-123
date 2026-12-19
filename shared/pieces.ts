@@ -4,7 +4,7 @@
 export interface PieceDef {
   id: string;
   name: string;
-  category: '탈것' | '하늘' | '바다' | '로봇' | '동물' | '판타지' | '피규어' | '브레인롯';
+  category: '탈것' | '하늘' | '바다' | '로봇' | '동물' | '판타지' | '피규어' | '브레인롯' | '프리미엄';
   color: string;
   svg: string;
 }
@@ -346,6 +346,114 @@ export const PIECES: PieceDef[] = [
     <path d="M35 39 L41 39 M35 42 L39 42" stroke="#38bdf8" stroke-width="1.4"/>
     <circle cx="22" cy="28" r="2.6" fill="${O}"/><circle cx="42" cy="28" r="2.6" fill="${O}"/>
     <path d="M28 31 Q32 34 36 31" stroke="${O}" stroke-width="1.8" fill="none"/>`),
+  // ---------------- 상점 전용 (프리미엄) ----------------
+  p('skateboard', '스케이트보드', '프리미엄', '#f97316', `
+    <path d="M6 38 Q6 32 12 33 L52 33 Q58 32 58 38 Q58 42 52 41 L12 41 Q6 42 6 38Z" fill="#f97316" stroke="${O}" stroke-width="2.5"/>
+    <path d="M14 37 L50 37" stroke="#fed7aa" stroke-width="2" stroke-dasharray="4 3"/>
+    <path d="M20 41 L20 45 M44 41 L44 45" stroke="${O}" stroke-width="2.5"/>
+    <circle cx="16" cy="48" r="4.5" fill="#22d3ee" stroke="${O}" stroke-width="2.2"/><circle cx="24" cy="48" r="4.5" fill="#22d3ee" stroke="${O}" stroke-width="2.2"/>
+    <circle cx="40" cy="48" r="4.5" fill="#22d3ee" stroke="${O}" stroke-width="2.2"/><circle cx="48" cy="48" r="4.5" fill="#22d3ee" stroke="${O}" stroke-width="2.2"/>
+    <path d="M18 26 L26 20 M28 24 L36 16 M38 26 L46 20" stroke="#fde047" stroke-width="2.5" stroke-linecap="round"/>`),
+  p('hamster', '햄스터', '프리미엄', '#fbbf24', `
+    <ellipse cx="32" cy="38" rx="22" ry="18" fill="#fbbf24" stroke="${O}" stroke-width="2.5"/>
+    <ellipse cx="32" cy="44" rx="14" ry="10" fill="#fef3c7"/>
+    <circle cx="14" cy="22" r="6" fill="#fbbf24" stroke="${O}" stroke-width="2.2"/><circle cx="14" cy="22" r="3" fill="#fda4af"/>
+    <circle cx="50" cy="22" r="6" fill="#fbbf24" stroke="${O}" stroke-width="2.2"/><circle cx="50" cy="22" r="3" fill="#fda4af"/>
+    <ellipse cx="18" cy="40" rx="7" ry="6" fill="#fde68a" stroke="${O}" stroke-width="1.6"/><ellipse cx="46" cy="40" rx="7" ry="6" fill="#fde68a" stroke="${O}" stroke-width="1.6"/>
+    <circle cx="25" cy="32" r="2.8" fill="${O}"/><circle cx="39" cy="32" r="2.8" fill="${O}"/><circle cx="26" cy="31" r="1" fill="#fff"/><circle cx="40" cy="31" r="1" fill="#fff"/>
+    <path d="M30 37 L34 37 L32 39Z" fill="#f472b6"/><path d="M29 41 Q32 43 35 41" stroke="${O}" stroke-width="1.5" fill="none"/>
+    <ellipse cx="32" cy="50" rx="5" ry="3.5" fill="#a16207" stroke="${O}" stroke-width="1.4"/>`),
+  p('bee', '꿀벌', '프리미엄', '#facc15', `
+    <ellipse cx="22" cy="18" rx="10" ry="7" fill="#e0f2fe" stroke="${O}" stroke-width="2" opacity=".9"/><ellipse cx="40" cy="16" rx="10" ry="7" fill="#e0f2fe" stroke="${O}" stroke-width="2" opacity=".9"/>
+    <ellipse cx="32" cy="36" rx="20" ry="15" fill="#facc15" stroke="${O}" stroke-width="2.5"/>
+    <path d="M24 22 Q22 36 24 50 M34 21 Q32 36 34 51 M43 25 Q41 36 43 47" stroke="${O}" stroke-width="4" fill="none"/>
+    <path d="M52 36 L60 38 L52 40Z" fill="${O}"/>
+    <circle cx="16" cy="32" r="3" fill="${O}"/><circle cx="17" cy="31" r="1" fill="#fff"/>
+    <path d="M12 38 Q15 41 18 38" stroke="${O}" stroke-width="1.6" fill="none"/>
+    <path d="M14 24 Q10 14 6 12 M18 22 Q18 12 14 8" stroke="${O}" stroke-width="1.8" fill="none"/><circle cx="6" cy="12" r="2" fill="${O}"/><circle cx="14" cy="8" r="2" fill="${O}"/>`),
+  p('snowman', '눈사람', '프리미엄', '#e0f2fe', `
+    <circle cx="32" cy="44" r="15" fill="#f8fafc" stroke="${O}" stroke-width="2.5"/>
+    <circle cx="32" cy="22" r="11" fill="#f8fafc" stroke="${O}" stroke-width="2.5"/>
+    <rect x="22" y="6" width="20" height="5" rx="1.5" fill="#1e293b" stroke="${O}" stroke-width="1.6"/><rect x="25" y="0" width="14" height="7" rx="1.5" fill="#1e293b" stroke="${O}" stroke-width="1.6"/>
+    <path d="M20 31 Q32 37 44 31 L44 35 Q32 41 20 35Z" fill="#ef4444" stroke="${O}" stroke-width="1.6"/><path d="M40 34 L44 46 L38 44Z" fill="#ef4444" stroke="${O}" stroke-width="1.4"/>
+    <circle cx="28" cy="20" r="1.8" fill="${O}"/><circle cx="36" cy="20" r="1.8" fill="${O}"/>
+    <path d="M32 23 L41 25 L32 26Z" fill="#f97316" stroke="${O}" stroke-width="1"/>
+    <circle cx="32" cy="42" r="1.8" fill="${O}"/><circle cx="32" cy="49" r="1.8" fill="${O}"/>
+    <path d="M17 40 L6 32 M47 40 L58 32 M9 34 L6 28 M55 34 L58 28" stroke="#78350f" stroke-width="2.4" stroke-linecap="round"/>`),
+  p('shark', '상어', '프리미엄', '#64748b', `
+    <path d="M30 18 L38 4 L42 22Z" fill="#64748b" stroke="${O}" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M4 34 Q16 18 38 20 Q52 22 58 32 L62 24 L62 46 L56 40 Q48 50 30 48 Q12 48 4 34Z" fill="#64748b" stroke="${O}" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M8 36 Q20 46 42 42 Q50 40 56 38" fill="#e2e8f0" stroke="${O}" stroke-width="1.6"/>
+    <path d="M10 38 L13 35 L16 39 L19 36 L22 40 L25 37 L28 41" stroke="${O}" stroke-width="1.4" fill="#fff"/>
+    <circle cx="16" cy="29" r="2.6" fill="${O}"/><circle cx="16.8" cy="28.2" r=".9" fill="#fff"/>
+    <path d="M26 28 Q27 32 26 36 M30 27 Q31 31 30 35" stroke="#475569" stroke-width="1.6" fill="none"/>
+    <path d="M32 46 L36 56 L40 46" fill="#64748b" stroke="${O}" stroke-width="2" stroke-linejoin="round"/>`),
+  p('samurai', '사무라이 투구', '프리미엄', '#b91c1c', `
+    <path d="M18 18 Q12 4 4 2 Q14 10 16 22Z M46 18 Q52 4 60 2 Q50 10 48 22Z" fill="#facc15" stroke="${O}" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M12 34 Q12 14 32 14 Q52 14 52 34Z" fill="#b91c1c" stroke="${O}" stroke-width="2.5"/>
+    <path d="M28 14 L32 6 L36 14" fill="#facc15" stroke="${O}" stroke-width="1.8"/>
+    <path d="M6 34 L58 34 L54 40 L10 40Z" fill="#7f1d1d" stroke="${O}" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M18 40 L18 52 Q32 60 46 52 L46 40Z" fill="#1e293b" stroke="${O}" stroke-width="2.2"/>
+    <path d="M22 44 L28 46 M42 44 L36 46" stroke="#fef08a" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M24 52 L40 52 M26 49 L38 49" stroke="#64748b" stroke-width="1.5"/>
+    <path d="M10 44 L4 56 M54 44 L60 56" stroke="#b91c1c" stroke-width="4" stroke-linecap="round"/>`),
+  p('golem', '바위 골렘', '프리미엄', '#78716c', `
+    <path d="M16 16 L28 10 L40 12 L48 20 L46 32 L34 36 L20 34 L14 26Z" fill="#a8a29e" stroke="${O}" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M12 38 L22 34 L42 34 L54 38 L52 54 L12 54Z" fill="#78716c" stroke="${O}" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M4 36 L12 38 L12 52 L4 50Z M60 36 L52 38 L52 52 L60 50Z" fill="#57534e" stroke="${O}" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M22 22 L28 22 M36 22 L42 22" stroke="#22d3ee" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M26 29 L38 29" stroke="${O}" stroke-width="2"/>
+    <path d="M30 40 L28 46 L34 46 L32 52" stroke="#22d3ee" stroke-width="2" fill="none"/>
+    <path d="M18 18 L22 14 M44 26 L40 30 M16 46 L22 44 M46 48 L42 44" stroke="#57534e" stroke-width="1.6"/>
+    <path d="M16 54 L16 60 L28 60 L28 54 M36 54 L36 60 L48 60 L48 54" fill="#57534e" stroke="${O}" stroke-width="2"/>`),
+  p('kraken', '크라켄', '프리미엄', '#7c3aed', `
+    <path d="M10 40 Q2 50 8 58 Q12 52 16 46 M20 44 Q16 56 22 62 Q24 54 26 46 M38 46 Q40 54 42 62 Q48 56 44 44 M48 40 Q56 50 56 58 Q60 50 54 40" fill="#6d28d9" stroke="${O}" stroke-width="2.2" stroke-linejoin="round"/>
+    <circle cx="8" cy="56" r="1.4" fill="#c4b5fd"/><circle cx="22" cy="60" r="1.4" fill="#c4b5fd"/><circle cx="42" cy="60" r="1.4" fill="#c4b5fd"/><circle cx="56" cy="56" r="1.4" fill="#c4b5fd"/>
+    <path d="M12 34 Q10 6 32 6 Q54 6 52 34 Q50 46 32 46 Q14 46 12 34Z" fill="#7c3aed" stroke="${O}" stroke-width="2.5"/>
+    <path d="M20 12 Q26 8 30 12" stroke="#c4b5fd" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    <ellipse cx="24" cy="28" rx="5" ry="6" fill="#fef08a" stroke="${O}" stroke-width="1.8"/><ellipse cx="40" cy="28" rx="5" ry="6" fill="#fef08a" stroke="${O}" stroke-width="1.8"/>
+    <rect x="23" y="24" width="2" height="8" rx="1" fill="${O}"/><rect x="39" y="24" width="2" height="8" rx="1" fill="${O}"/>
+    <circle cx="20" cy="40" r="2" fill="#a78bfa"/><circle cx="32" cy="41" r="2" fill="#a78bfa"/><circle cx="44" cy="40" r="2" fill="#a78bfa"/>`),
+  p('thunderbird', '썬더버드', '프리미엄', '#0ea5e9', `
+    <path d="M30 30 L4 14 Q8 26 16 30 L2 30 Q10 38 24 38Z M34 30 L60 14 Q56 26 48 30 L62 30 Q54 38 40 38Z" fill="#0284c7" stroke="${O}" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M8 18 L20 26 M10 31 L22 34 M56 18 L44 26 M54 31 L42 34" stroke="#7dd3fc" stroke-width="1.6"/>
+    <ellipse cx="32" cy="34" rx="10" ry="14" fill="#0ea5e9" stroke="${O}" stroke-width="2.5"/>
+    <circle cx="32" cy="18" r="8" fill="#0ea5e9" stroke="${O}" stroke-width="2.5"/>
+    <path d="M28 10 L26 2 L31 8 L34 0 L35 9" fill="#facc15" stroke="${O}" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M30 20 L32 26 L34 20Z" fill="#facc15" stroke="${O}" stroke-width="1.4"/>
+    <circle cx="29" cy="16" r="1.6" fill="#fef08a"/><circle cx="35" cy="16" r="1.6" fill="#fef08a"/>
+    <path d="M32 30 L28 38 L33 38 L29 46" stroke="#fde047" stroke-width="2.4" fill="none" stroke-linejoin="round"/>
+    <path d="M26 48 L22 58 L30 52 L32 60 L34 52 L42 58 L38 48" fill="#0284c7" stroke="${O}" stroke-width="2" stroke-linejoin="round"/>`),
+  p('goldcarriage', '황금 마차', '프리미엄', '#eab308', `
+    <path d="M14 18 Q14 10 32 10 Q50 10 50 18 L54 42 L10 42Z" fill="#facc15" stroke="${O}" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M28 6 L32 2 L36 6 L32 10Z" fill="#f43f5e" stroke="${O}" stroke-width="1.5"/>
+    <path d="M20 20 Q20 16 26 16 L26 32 L20 32Z M38 16 Q44 16 44 20 L44 32 L38 32Z" fill="#bfdbfe" stroke="${O}" stroke-width="1.8"/>
+    <path d="M14 36 L50 36" stroke="#a16207" stroke-width="2"/>
+    <path d="M30 22 L34 22 L34 30 L30 30Z" fill="#a16207" stroke="${O}" stroke-width="1.3"/>
+    <circle cx="18" cy="48" r="8" fill="#fef08a" stroke="${O}" stroke-width="2.5"/><circle cx="46" cy="48" r="8" fill="#fef08a" stroke="${O}" stroke-width="2.5"/>
+    <path d="M18 40 V56 M10 48 H26 M46 40 V56 M38 48 H54" stroke="#a16207" stroke-width="1.6"/>
+    <circle cx="18" cy="48" r="2.4" fill="#a16207"/><circle cx="46" cy="48" r="2.4" fill="#a16207"/>
+    <path d="M8 22 L4 18 M56 22 L60 18 M6 30 L2 30 M58 30 L62 30" stroke="#fde047" stroke-width="2" stroke-linecap="round"/>`),
+  p('dragonking', '용왕', '프리미엄', '#059669', `
+    <path d="M10 20 Q4 10 8 4 Q12 12 18 14 M54 20 Q60 10 56 4 Q52 12 46 14" fill="none" stroke="#fde047" stroke-width="3" stroke-linecap="round"/>
+    <path d="M16 14 L22 4 L28 12 L32 2 L36 12 L42 4 L48 14Z" fill="#facc15" stroke="${O}" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="32" cy="9" r="2" fill="#38bdf8"/>
+    <path d="M12 28 Q12 14 32 14 Q52 14 52 28 L52 38 Q52 50 32 52 Q12 50 12 38Z" fill="#10b981" stroke="${O}" stroke-width="2.5"/>
+    <path d="M20 42 Q32 50 44 42 L44 48 Q32 56 20 48Z" fill="#a7f3d0" stroke="${O}" stroke-width="1.6"/>
+    <circle cx="26" cy="46" r="1.4" fill="${O}"/><circle cx="38" cy="46" r="1.4" fill="${O}"/>
+    <path d="M18 28 L28 30 L18 34Z M46 28 L36 30 L46 34Z" fill="#fef08a" stroke="${O}" stroke-width="1.6"/>
+    <circle cx="23" cy="31" r="1.6" fill="${O}"/><circle cx="41" cy="31" r="1.6" fill="${O}"/>
+    <path d="M20 46 Q10 50 4 46 Q8 54 18 52 M44 46 Q54 50 60 46 Q56 54 46 52" fill="none" stroke="#a7f3d0" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M14 56 Q32 64 50 56" stroke="#0ea5e9" stroke-width="3" fill="none" stroke-linecap="round"/>`),
+  p('starwhale', '별고래', '프리미엄', '#4338ca', `
+    <path d="M6 30 Q6 14 28 14 Q50 14 54 30 L62 22 Q62 34 58 38 L62 50 Q54 46 52 42 Q46 54 28 54 Q6 54 6 30Z" fill="#4338ca" stroke="${O}" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M10 36 Q20 50 40 46 Q48 44 52 40" fill="#818cf8" stroke="${O}" stroke-width="1.6"/>
+    <path d="M14 40 L46 42 M16 44 L42 46" stroke="#4338ca" stroke-width="1.2"/>
+    <circle cx="16" cy="28" r="3" fill="#fef9c3" stroke="${O}" stroke-width="1.4"/><circle cx="16.6" cy="28.6" r="1.3" fill="${O}"/>
+    <path d="M28 20 L29.5 23 L33 23.5 L30.5 26 L31 29.5 L28 28 L25 29.5 L25.5 26 L23 23.5 L26.5 23Z" fill="#fde047"/>
+    <circle cx="40" cy="22" r="1.6" fill="#fef9c3"/><circle cx="46" cy="30" r="1.2" fill="#fef9c3"/><circle cx="36" cy="32" r="1" fill="#fef9c3"/>
+    <path d="M24 8 Q26 2 30 6 Q32 0 36 6" stroke="#22d3ee" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    <circle cx="10" cy="8" r="1.3" fill="#fde047"/><circle cx="52" cy="10" r="1.6" fill="#fde047"/><circle cx="58" cy="58" r="1.2" fill="#fde047"/><circle cx="6" cy="58" r="1.4" fill="#fde047"/>`),
 ];
 
 export const PIECE_IDS = PIECES.map((p) => p.id);

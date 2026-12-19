@@ -15,6 +15,7 @@ import {
 import type { GameAction, GameEvent, GameSettings, GameState } from '../shared/types.js';
 import { botDecide, botEvaluateLoan, botEvaluateTrade, botProposeTrade } from './bot.js';
 import type { Repo } from './db.js';
+import { computeRewards } from '../shared/shop.js';
 
 /** 주사위·셔플은 서버의 암호학적 난수로만 결정 */
 export const secureRng: Rng = (n) => crypto.randomInt(0, n);
@@ -219,6 +220,7 @@ export class GameManager {
     if (!r.ok) return { ok: false, error: r.error };
     const wasPlaying = g.state.status === 'playing';
     g.state = r.state;
+    if (wasPlaying && g.state.status === 'finished') g.state.rewards = computeRewards(g.state);
     g.lastTouched = Date.now();
     try {
       await this.persist(g);
@@ -380,9 +382,15 @@ export class GameManager {
           finalAssets: totalAssets(st, p.id),
           players,
           finishedAt: new Date(st.finishedAt ?? Date.now()),
+          coins: st.rewards?.[p.id]?.coins ?? 0,
+          trophies: st.rewards?.[p.id]?.trophies ?? 0,
         });
-        // 기록이 새로 생길 때만 통계 반영 → 중복 집계 방지
-        if (inserted) await this.repo.incUserStats(p.userId, { plays: 1, wins: rank === 1 ? 1 : 0 });
+        // 기록이 새로 생길 때만 통계·보상 반영 → 중복 지급 방지
+        if (inserted) {
+          await this.repo.incUserStats(p.userId, { plays: 1, wins: rank === 1 ? 1 : 0 });
+          const rw = st.rewards?.[p.id];
+          if (rw) await this.repo.addRewards(p.userId, rw.coins, rw.trophies);
+        }
       } catch (e) {
         this.err('record', e);
       }

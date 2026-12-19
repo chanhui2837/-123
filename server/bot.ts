@@ -17,7 +17,7 @@ import {
   totalAssets,
 } from '../shared/engine.js';
 import { ITEMS } from '../shared/items.js';
-import { skillForPiece } from '../shared/skills.js';
+import { hasEffect, skillForPiece } from '../shared/skills.js';
 import type { BotLevel, GameAction, GameState, LoanRequest, Ownership, PlayerState, Trade } from '../shared/types.js';
 
 export const DICE_P: number[] = (() => {
@@ -299,8 +299,9 @@ export function botProposeTrade(st: GameState, botId: string): GameAction | null
 // 아이템 카드 사용 (스페셜 모드)
 // ------------------------------------------------------------
 function shielded(st: GameState, p: PlayerState, property = false) {
-  const k = st.settings.special ? skillForPiece(p.piece)?.effect.kind : undefined;
-  return k === 'attackShield' || (property && k === 'propertyGuard');
+  if (!st.settings.special) return false;
+  const s = skillForPiece(p.piece);
+  return hasEffect(s, 'attackShield') || (property && hasEffect(s, 'propertyGuard'));
 }
 
 function richestOpponent(st: GameState, me: PlayerState, filter: (p: PlayerState) => boolean = () => true) {

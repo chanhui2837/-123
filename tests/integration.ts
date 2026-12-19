@@ -64,6 +64,14 @@ async function main() {
   ok('닉네임 변경', (await http('/api/me', { nickname: '앨리스' }, cookies[0], 'PATCH')).data.user?.nickname === '앨리스');
   ok('말 선택 저장', (await http('/api/me', { piece: { kind: 'preset', id: 'dragon' } }, cookies[0], 'PATCH')).data.user?.piece?.id === 'dragon');
   ok('없는 말 거부', (await http('/api/me', { piece: { kind: 'preset', id: 'nope' } }, cookies[0], 'PATCH')).status === 400);
+  // ---------- 코인·상점 ----------
+  const m0 = (await http('/api/me', undefined, cookies[1])).data.user;
+  ok('가입 환영 코인 100·트로피 0·펫 없음', m0.coins === 100 && m0.trophies === 0 && m0.pet === null && m0.ownedPets.length === 0);
+  ok('안 산 상점 말 선택 거부', (await http('/api/me', { piece: { kind: 'preset', id: 'starwhale' } }, cookies[1], 'PATCH')).status === 400);
+  ok('코인 부족하면 구매 거부', (await http('/api/shop/buy', { kind: 'pet', id: 'chick' }, cookies[1])).status === 400);
+  ok('없는 상품 거부', (await http('/api/shop/buy', { kind: 'pet', id: 'nope' }, cookies[1])).status === 400);
+  ok('안 가진 펫 장착 거부', (await http('/api/me', { pet: 'chick' }, cookies[1], 'PATCH')).status === 400);
+  ok('랭킹 조회', Array.isArray((await http('/api/leaderboard')).data.players));
   // 커스텀 말 (32x32 PNG 생성)
   const png = makePng(32, 32);
   const cp = await http('/api/me/custom-piece', { image: `data:image/png;base64,${png.toString('base64')}` }, cookies[1], 'PUT');
@@ -226,6 +234,11 @@ async function main() {
   ok('게임 기록 저장', recs.data.records?.some((r: any) => r.gameId === gameId));
   const me = await http('/api/me', undefined, cookies[0]);
   ok('통계 반영(플레이 1회)', me.data.user.stats.plays === 1, JSON.stringify(me.data.user.stats));
+  ok('게임 보상 상태에 포함', !!fin.rewards && Object.keys(fin.rewards).length === 3, JSON.stringify(fin.rewards));
+  const rw = fin.rewards?.[me.data.user.id];
+  ok('보상 계정 반영(코인·트로피)', rw && me.data.user.coins === 100 + rw.coins && me.data.user.trophies === Math.max(0, rw.trophies), JSON.stringify({ rw, c: me.data.user.coins, t: me.data.user.trophies }));
+  const rec = recs.data.records?.find((r: any) => r.gameId === gameId);
+  ok('기록에 보상 저장', rec && rec.coins === rw?.coins);
   const active = await http('/api/me/games', undefined, cookies[0]);
   ok('끝난 게임은 이어하기 목록에서 제외', !active.data.games.some((g: any) => g.id === gameId));
 
