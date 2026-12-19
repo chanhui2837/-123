@@ -4,6 +4,7 @@ import type { GameAction, GameState } from '../shared/types.js';
 import { botDecide, botEvaluateLoan, botEvaluateTrade, botProposeTrade } from '../server/bot.js';
 import { PIECES } from '../shared/pieces.js';
 import { SKILLS } from '../shared/skills.js';
+import { ITEMS } from '../shared/items.js';
 
 let passed = 0;
 let failed = 0;
@@ -277,7 +278,7 @@ export function runEngineTests() {
 
 // 스페셜 모드 스킬
 export function runSkillTests() {
-  const sp = (pieceA: string, pieceB = 'tophat') => {
+  const sp = (pieceA: string, pieceB = 'rocket') => {
     const st = createGame(
       'gs',
       [
@@ -291,95 +292,323 @@ export function runSkillTests() {
     st.current = 0;
     return st;
   };
+  const C = START_CASH_2P;
+  const r0 = seqRng([0]);
   check('말 43종 모두 스킬 보유', PIECES.every((p) => !!SKILLS[p.id]) && PIECES.length === 43);
-  // 더블 보너스 (자동차 5만)
+  const money = Object.values(SKILLS).filter((s) => s.category === '돈').length;
+  check('돈과 관련 없는 스킬이 절반 이상', money < Object.keys(SKILLS).length / 2, `돈 스킬 ${money}개`);
+  check('아이템 13종', Object.keys(ITEMS).length === 13);
+
+  // ---------- 돈 스킬 ----------
   {
-    let st = sp('car');
+    const st = sp('car');
     st.deck = [4, ...st.deck.filter((c) => c !== 4)];
-    const r = act(st, 'A', { type: 'ROLL' }, dice(1, 1)); // 2칸 황금열쇠(노후연금 5만)
-    check('자동차: 더블이면 5만원', P(r.state, 'A').cash === START_CASH_2P + 50 + 50 && r.events.some((e) => e.type === 'skill'));
+    const r = act(st, 'A', { type: 'ROLL' }, dice(1, 1));
+    check('자동차: 더블이면 5만원', P(r.state, 'A').cash === C + 50 + 50 && r.events.some((e) => e.type === 'skill'));
     const normal = game();
     normal.deck = [4, ...normal.deck.filter((c) => c !== 4)];
-    check('일반 모드에서는 스킬 없음', P(act(normal, 'A', { type: 'ROLL' }, dice(1, 1)).state, 'A').cash === START_CASH_2P + 50);
+    check('일반 모드에서는 스킬 없음', P(act(normal, 'A', { type: 'ROLL' }, dice(1, 1)).state, 'A').cash === C + 50);
   }
-  // 통행료 할인 (탱크 20%)
+  {
+    let st = sp('rocket', 'dragon');
+    own(st, 3, 'B', { hotel: true });
+    st = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
+    check('드래곤: 받는 통행료 20% 추가(은행 지급)', P(st, 'A').cash === C - 450 && P(st, 'B').cash === C + 450 + 90);
+  }
+  {
+    const st = sp('ghost');
+    own(st, 3, 'B', { hotel: true });
+    check('유령: 확률로 통행료 회피', P(act(st, 'A', { type: 'ROLL' }, seqRng([0, 1, 5])).state, 'A').cash === C);
+    check('유령: 실패하면 통행료', P(act(st, 'A', { type: 'ROLL' }, seqRng([0, 1, 80])).state, 'A').cash === C - 450);
+  }
+
+  // ---------- 공격 스킬 ----------
+  {
+    const st = sp('rocket', 'ufo');
+    own(st, 3, 'B', { hotel: true });
+    const hit = act(st, 'A', { type: 'ROLL' }, seqRng([0, 1, 5])).state; // 납치 판정 5 < 20
+    check('UFO: 통행료를 낸 상대를 무인도로 납치', P(hit, 'A').pos === ISLAND_INDEX && P(hit, 'A').islandTurns === 3 && P(hit, 'A').cash === C - 450);
+    const miss = act(st, 'A', { type: 'ROLL' }, seqRng([0, 1, 90])).state;
+    check('UFO: 실패하면 그대로', P(miss, 'A').pos === 3);
+  }
+  {
+    const st = sp('rocket', 'whale');
+    own(st, 3, 'B', { hotel: true });
+    const s1 = act(st, 'A', { type: 'ROLL' }, seqRng([0, 1, 5])).state;
+    check('고래: 통행료 낸 상대 얼림 → 다음 차례 건너뜀', P(s1, 'A').frozen === 1);
+    const s2 = act(s1, 'B', { type: 'ROLL' }, dice(1, 2)).state; // B가 굴리고 나면 A는 쉬고 다시 B
+    check('얼음: 얼어 있는 플레이어 차례는 건너뜀', s2.players[s2.current].id === 'B' && P(s2, 'A').frozen === 0, `current=${s2.players[s2.current].id}`);
+  }
+  {
+    const st = sp('wizard');
+    own(st, 3, 'B', { hotel: true });
+    const s1 = act(st, 'A', { type: 'ROLL' }, seqRng([0, 1, 5])).state;
+    check('마법사: 통행료를 내면 땅 주인을 얼림 (B 차례 건너뜀)', s1.players[s1.current].id === 'A' && P(s1, 'B').frozen === 0);
+  }
   {
     let st = sp('tank');
-    own(st, 3, 'B', { hotel: true }); // 45만
+    P(st, 'A').landsBought = 2;
     st = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
-    check('탱크: 통행료 20% 할인', P(st, 'A').cash === START_CASH_2P - 360 && P(st, 'B').cash === START_CASH_2P + 360);
+    const r = act(st, 'A', { type: 'BUY' }, r0); // 아이템 뽑기 0, 포격 판정 0 < 50, 대상 0번(B)
+    check('탱크: 땅 3개째에 상대를 무인도로', r.ok && P(r.state, 'B').pos === ISLAND_INDEX && P(r.state, 'B').islandTurns === 3, r.error);
   }
-  // 통행료 보너스 (드래곤 소유자 20% 추가)
   {
-    let st = sp('tophat', 'dragon');
-    own(st, 3, 'B', { hotel: true });
+    let st = sp('tank', 'mecha');
+    P(st, 'A').landsBought = 2;
     st = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
-    check('드래곤: 받는 통행료 20% 추가(은행 지급)', P(st, 'A').cash === START_CASH_2P - 450 && P(st, 'B').cash === START_CASH_2P + 450 + 90);
+    const r = act(st, 'A', { type: 'BUY' }, r0);
+    check('메카: 공격 스킬을 튕겨냄', P(r.state, 'B').islandTurns === 0 && r.events.some((e) => e.type === 'skill' && e.player === 'B'));
   }
-  // 통행료 회피 (UFO 30%): rng 순서 = 주사위2, 회피 판정
   {
-    let st = sp('ufo');
-    own(st, 3, 'B', { hotel: true });
-    const dodged = act(st, 'A', { type: 'ROLL' }, seqRng([0, 1, 5])).state; // 1,2 → 회피 값 5 < 30
-    check('UFO: 확률로 통행료 회피', P(dodged, 'A').cash === START_CASH_2P);
-    const hit = act(st, 'A', { type: 'ROLL' }, seqRng([0, 1, 80])).state;
-    check('UFO: 실패하면 통행료', P(hit, 'A').cash === START_CASH_2P - 450);
-  }
-  // 무인도 1턴 (잠수함)
-  {
-    let st = sp('sub');
-    P(st, 'A').doubles = 2;
-    st = act(st, 'A', { type: 'ROLL' }, dice(2, 2)).state;
-    check('잠수함: 무인도 1턴', P(st, 'A').islandTurns === 1);
-  }
-  // 구매 할인과 매각 값 (여우 10%)
-  {
-    let st = sp('fox');
+    let st = sp('dino');
+    own(st, 9, 'B', { hotel: true });
+    P(st, 'A').landsBought = 2;
     st = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
-    st = act(st, 'A', { type: 'BUY' }).state;
-    check('여우: 증서 10% 할인', P(st, 'A').cash === START_CASH_2P - 72);
-    st.current = 0;
-    st.phase = 'roll';
-    const sold = act(st, 'A', { type: 'SELL', tile: 3, part: 'all' }).state;
-    check('여우: 할인가로 되팔아 차익 없음', P(sold, 'A').cash === START_CASH_2P);
+    const r = act(st, 'A', { type: 'BUY' }, r0);
+    check('공룡: 땅 3개째에 상대 건물 철거', r.state.props['9'].building && !r.state.props['9'].hotel);
   }
-  // 건설 할인 (로봇 20%)
   {
-    let st = sp('robot');
-    own(st, 3, 'A');
-    const r = act(st, 'A', { type: 'BUILD', tile: 3, kind: 'hotel' });
-    check('로봇: 호텔 20% 할인', r.ok && P(r.state, 'A').cash === START_CASH_2P - 200, r.error);
-    const s2 = act(r.state, 'A', { type: 'SELL', tile: 3, part: 'hotel' }).state;
-    check('로봇: 되팔아도 차익 없음', P(s2, 'A').cash === START_CASH_2P);
-  }
-  // 기금 면제 (신사 모자), 카드 방어 (메카)
-  {
-    let st = sp('tophat');
-    P(st, 'A').pos = 35;
+    let st = sp('fanowl');
+    P(st, 'A').landsBought = 1;
     st = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
-    check('신사 모자: 기금 납부 면제', P(st, 'A').cash === START_CASH_2P && st.fund === 0);
-    st = sp('mecha');
-    st.deck = [12, ...st.deck.filter((c) => c !== 12)]; // 해외유학 10만
-    st = act(st, 'A', { type: 'ROLL' }, dice(1, 1)).state;
-    check('메카: 지출 황금열쇠 방어', P(st, 'A').cash === START_CASH_2P);
+    const fr = act(st, 'A', { type: 'BUY' }, r0);
+    check('부엉부엉: 땅 2개째에 상대를 얼림', fr.events.some((e) => e.type === 'freeze' && e.player === 'B') && fr.state.players[fr.state.current].id === 'A');
   }
-  // 월급 보너스 (버스), 럭키세븐 (토끼)
   {
-    let st = sp('bus');
-    P(st, 'A').pos = 36;
-    st = act(st, 'A', { type: 'ROLL' }, dice(3, 4)).state;
-    check('버스: 월급 +5만', P(st, 'A').cash === START_CASH_2P + 200 + 50);
-    st = sp('rabbit');
-    P(st, 'A').pos = 1;
-    st = act(st, 'A', { type: 'ROLL' }, dice(3, 4)).state;
-    check('토끼: 합 7이면 7만', P(st, 'A').cash === START_CASH_2P + 70);
+    const st = sp('ramenoctopus');
+    st.deck = [4, ...st.deck.filter((c) => c !== 4)];
+    check('후루룩 문어니: 더블이면 상대를 얼림', P(act(st, 'A', { type: 'ROLL' }, seqRng([0, 0, 0])).state, 'B').frozen === 1);
   }
-  // 약탈 (해적선)
   {
-    let st = sp('pirate');
+    const st = sp('fox');
+    own(st, 3, 'B', { villas: 1 });
+    const r = act(st, 'A', { type: 'ROLL' }, seqRng([0, 1, 5]));
+    check('여우: 통행료 대신 강제 인수', r.state.props['3'].owner === 'A' && P(r.state, 'A').cash === C - 130 && P(r.state, 'B').cash === C + 130);
+    const st2 = sp('fox', 'knight');
+    own(st2, 3, 'B', { villas: 1 });
+    const r2 = act(st2, 'A', { type: 'ROLL' }, seqRng([0, 1, 5]));
+    check('기사: 강제 인수로부터 땅을 지킴', r2.state.props['3'].owner === 'B');
+  }
+  {
+    const st = sp('cat');
+    P(st, 'B').pos = 2;
+    P(st, 'B').items = ['shield'];
+    const r = act(st, 'A', { type: 'ROLL' }, seqRng([1, 2, 0]));
+    check('고양이: 지나치며 아이템을 훔침', P(r.state, 'A').items.includes('shield') && P(r.state, 'B').items.length === 0);
+  }
+  {
+    const st = sp('pirate');
     P(st, 'B').pos = 6;
-    st = act(st, 'A', { type: 'ROLL' }, dice(2, 4)).state;
-    check('해적선: 같은 칸 플레이어에게서 3만원', P(st, 'A').cash === START_CASH_2P + 30 && P(st, 'B').cash === START_CASH_2P - 30);
+    P(st, 'B').items = ['coupon'];
+    const r = act(st, 'A', { type: 'ROLL' }, seqRng([1, 3, 0]));
+    check('해적선: 같은 칸 상대의 아이템을 빼앗음', P(r.state, 'A').items.includes('coupon') && P(r.state, 'B').items.length === 0);
+  }
+
+  // ---------- 이동 스킬 ----------
+  {
+    const st = sp('sub');
+    P(st, 'A').doubles = 2;
+    check('잠수함: 무인도 1턴', P(act(st, 'A', { type: 'ROLL' }, dice(2, 2)).state, 'A').islandTurns === 1);
+  }
+  {
+    const st = sp('heli');
+    P(st, 'A').doubles = 2;
+    const s1 = act(st, 'A', { type: 'ROLL' }, dice(2, 2)).state;
+    check('헬리콥터: 더블 3번이면 우주정거장', P(s1, 'A').pos === SPACE_INDEX && P(s1, 'A').spaceTravel && P(s1, 'A').islandTurns === 0);
+  }
+  {
+    const st = sp('balloon');
+    P(st, 'A').doubles = 2;
+    check('열기구: 확률로 무인도에 안 갇힘', P(act(st, 'A', { type: 'ROLL' }, seqRng([1, 1, 5])).state, 'A').islandTurns === 0);
+    check('열기구: 실패하면 갇힘', P(act(st, 'A', { type: 'ROLL' }, seqRng([1, 1, 80])).state, 'A').islandTurns === 3);
+  }
+  {
+    const st = sp('bike');
+    check('자전거: 더블이면 2칸 더', P(act(st, 'A', { type: 'ROLL' }, dice(1, 1)).state, 'A').pos === 4);
+    const st2 = sp('taxi');
+    check('택시: 홀수면 1칸 더', P(act(st2, 'A', { type: 'ROLL' }, dice(1, 2)).state, 'A').pos === 4);
+  }
+  {
+    let st = sp('train');
+    st = act(st, 'A', { type: 'ROLL' }, dice(2, 4)).state; // 싱가포르 (구매 단계)
+    st = act(st, 'A', { type: 'PASS' }).state;
+    check('기차: 합 6이면 한 번 더 굴림', st.players[st.current].id === 'A' && st.phase === 'roll');
+  }
+
+  // ---------- 건설 스킬 ----------
+  {
+    const st = sp('dog');
+    own(st, 3, 'A', { villas: 1 });
+    const s1 = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
+    check('강아지: 내 도시에 멈추면 무료 건설', s1.props['3'].villas === 2);
+  }
+  {
+    const st = sp('robot');
+    own(st, 3, 'A');
+    P(st, 'A').pos = 36;
+    const s1 = act(st, 'A', { type: 'ROLL' }, dice(3, 4)).state;
+    check('로봇: 출발지를 지나면 무료 건설', s1.props['3'].villas === 1);
+  }
+  {
+    let st = sp('giraffe');
+    st = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
+    check('기린: 도시를 사면 확률로 별장', act(st, 'A', { type: 'BUY' }, r0).state.props['3'].villas === 1);
+  }
+  {
+    const st = sp('knight');
+    own(st, 3, 'A', { hotel: true });
+    st.deck = [13, ...st.deck.filter((c) => c !== 13)];
+    const s1 = act(st, 'A', { type: 'ROLL' }, dice(1, 1)).state;
+    check('기사: 반액대매출 방어', s1.props['3']?.owner === 'A');
+  }
+
+  // ---------- 아이템 스킬 ----------
+  {
+    const st = sp('penguin');
+    st.deck = [4, ...st.deck.filter((c) => c !== 4)];
+    check('펭귄: 더블이면 아이템', P(act(st, 'A', { type: 'ROLL' }, seqRng([0, 0, 0])).state, 'A').items.length === 1);
+  }
+  {
+    const st = sp('plane');
+    P(st, 'A').pos = 36;
+    check('비행기: 출발지를 지나면 아이템', P(act(st, 'A', { type: 'ROLL' }, seqRng([2, 3, 0])).state, 'A').items.length === 1);
+    const st2 = sp('turtle');
+    P(st2, 'A').pos = 36;
+    P(st2, 'A').laps = 1;
+    check('거북이: 2바퀴마다 방패', P(act(st2, 'A', { type: 'ROLL' }, dice(3, 4)).state, 'A').items[0] === 'shield');
+  }
+  {
+    const st = sp('unicorn');
+    check('유니콘: 황금열쇠 칸에서 아이템', P(act(st, 'A', { type: 'ROLL' }, seqRng([0, 0, 0])).state, 'A').items.length >= 1);
+  }
+
+  // ---------- 아이템 카드 ----------
+  {
+    let st = sp('rocket');
+    st = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
+    const r = act(st, 'A', { type: 'BUY' }, r0);
+    check('땅을 사면 아이템 카드 1장', P(r.state, 'A').items.length === 1 && r.events.some((e) => e.type === 'item' && e.action === 'gain'));
+    let n = game();
+    n = act(n, 'A', { type: 'ROLL' }, dice(1, 2)).state;
+    check('일반 모드는 아이템 없음', P(act(n, 'A', { type: 'BUY' }).state, 'A').items.length === 0);
+    let full = sp('rocket');
+    P(full, 'A').items = ['shield', 'shield', 'shield'];
+    full = act(full, 'A', { type: 'ROLL' }, dice(1, 2)).state;
+    const rf = act(full, 'A', { type: 'BUY' }, r0);
+    check('가방이 꽉 차면(3장) 놓침', P(rf.state, 'A').items.length === 3 && rf.events.some((e) => e.type === 'item' && e.action === 'lost'));
+    let bag = sp('tophat');
+    P(bag, 'A').items = ['shield', 'shield', 'shield'];
+    bag = act(bag, 'A', { type: 'ROLL' }, dice(1, 2)).state;
+    check('마술 모자: 4장까지', P(act(bag, 'A', { type: 'BUY' }, seqRng([0, 99])).state, 'A').items.length === 4);
+  }
+  const withItem = (item: any, pieceA = 'rocket', pieceB = 'rocket') => {
+    const st = sp(pieceA, pieceB);
+    P(st, 'A').items = [item];
+    return st;
+  };
+  {
+    const st = withItem('freeze');
+    const r = act(st, 'A', { type: 'USE_ITEM', index: 0, target: 'B' });
+    check('얼음 카드', r.ok && P(r.state, 'B').frozen === 1 && P(r.state, 'A').items.length === 0, r.error);
+    P(r.state, 'A').items = ['shield'];
+    check('한 차례에 아이템 1장만', !act(r.state, 'A', { type: 'USE_ITEM', index: 0 }).ok);
+    check('차례가 아니면 사용 불가', !act(withItem('shield'), 'B', { type: 'USE_ITEM', index: 0 }).ok);
+  }
+  {
+    let st = withItem('shield');
+    own(st, 3, 'B', { hotel: true });
+    st = act(st, 'A', { type: 'USE_ITEM', index: 0 }).state;
+    st = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
+    check('방패 카드: 통행료 1회 막기', P(st, 'A').cash === C && !P(st, 'A').shield);
+  }
+  {
+    let st = withItem('dice');
+    check('조작 주사위: 잘못된 눈 거부', !act(st, 'A', { type: 'USE_ITEM', index: 0, dice: [0, 7] }).ok);
+    st = act(st, 'A', { type: 'USE_ITEM', index: 0, dice: [3, 4] }).state;
+    check('조작 주사위: 원하는 눈', P(act(st, 'A', { type: 'ROLL' }, dice(1, 1)).state, 'A').pos === 7);
+  }
+  {
+    const st = withItem('island');
+    check('무인도 티켓', P(act(st, 'A', { type: 'USE_ITEM', index: 0, target: 'B' }).state, 'B').islandTurns === 3);
+    const st2 = withItem('island', 'rocket', 'mecha');
+    const r = act(st2, 'A', { type: 'USE_ITEM', index: 0, target: 'B' });
+    check('메카: 무인도 티켓 방어', r.ok && P(r.state, 'B').islandTurns === 0 && P(r.state, 'A').items.length === 0);
+  }
+  {
+    const st = withItem('teleport');
+    const r = act(st, 'A', { type: 'USE_ITEM', index: 0, tile: 9 });
+    check('순간이동: 원하는 칸 → 구매 단계', r.ok && P(r.state, 'A').pos === 9 && r.state.phase === 'buy', r.error);
+    const st2 = withItem('teleport');
+    P(st2, 'A').pos = 36;
+    check('순간이동: 출발지 지나면 월급', P(act(st2, 'A', { type: 'USE_ITEM', index: 0, tile: 1 }).state, 'A').cash >= C + 200);
+  }
+  {
+    const st = withItem('takeover');
+    own(st, 3, 'B', { villas: 1 });
+    const r = act(st, 'A', { type: 'USE_ITEM', index: 0, tile: 3 });
+    check('강제 인수 카드', r.state.props['3'].owner === 'A' && P(r.state, 'B').cash === C + 130);
+    const st2 = withItem('takeover', 'rocket', 'knight');
+    own(st2, 3, 'B');
+    check('기사: 강제 인수 카드 방어', act(st2, 'A', { type: 'USE_ITEM', index: 0, tile: 3 }).state.props['3'].owner === 'B');
+  }
+  {
+    const st = withItem('demolish');
+    own(st, 3, 'B', { hotel: true });
+    const r = act(st, 'A', { type: 'USE_ITEM', index: 0, tile: 3 });
+    check('철거 카드: 호텔 → 빌딩', r.ok && r.state.props['3'].building && !r.state.props['3'].hotel, r.error);
+    const half = game();
+    (half.settings as any).special = true;
+    P(half, 'A').items = ['demolish'];
+    own(half, 3, 'B', { villas: 1 });
+    check('철거 카드: 전반전엔 못 씀', !act(half, 'A', { type: 'USE_ITEM', index: 0, tile: 3 }).ok);
+  }
+  {
+    const st = withItem('freeBuild');
+    own(st, 3, 'A', { villas: 2 });
+    check('무료 건설 카드', act(st, 'A', { type: 'USE_ITEM', index: 0, tile: 3 }).state.props['3'].building);
+  }
+  {
+    const st = withItem('swap');
+    P(st, 'B').pos = 20;
+    const r = act(st, 'A', { type: 'USE_ITEM', index: 0, target: 'B' });
+    check('자리 바꾸기 카드', P(r.state, 'A').pos === 20 && P(r.state, 'B').pos === 0);
+  }
+  {
+    const st = withItem('thief');
+    P(st, 'B').items = ['coupon'];
+    const r = act(st, 'A', { type: 'USE_ITEM', index: 0, target: 'B' }, r0);
+    check('도둑 카드', P(r.state, 'A').items[0] === 'coupon' && P(r.state, 'B').items.length === 0);
+  }
+  {
+    let st = withItem('tollBoost');
+    own(st, 3, 'A', { hotel: true });
+    st = act(st, 'A', { type: 'USE_ITEM', index: 0 }).state;
+    st = act(st, 'A', { type: 'ROLL' }, dice(5, 6)).state; // 11칸: 아테네
+    st = act(st, 'A', { type: 'PASS' }).state;
+    P(st, 'B').pos = 0;
+    st = act(st, 'B', { type: 'ROLL' }, dice(1, 2)).state;
+    check('통행료 2배 카드', P(st, 'B').cash === C - 900, `B=${P(st, 'B').cash}`);
+  }
+  {
+    let st = withItem('coupon');
+    st = act(st, 'A', { type: 'USE_ITEM', index: 0 }).state;
+    st = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
+    const r = act(st, 'A', { type: 'BUY' }, r0);
+    check('반값 쿠폰', P(r.state, 'A').cash === C - 40 && !P(r.state, 'A').coupon);
+  }
+  {
+    let st = withItem('extraRoll');
+    st = act(st, 'A', { type: 'USE_ITEM', index: 0 }).state;
+    st = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
+    st = act(st, 'A', { type: 'PASS' }).state;
+    check('한 번 더 카드', st.players[st.current].id === 'A' && st.phase === 'roll');
+  }
+  {
+    const st = withItem('shield', 'slime');
+    check('슬라임: 확률로 카드가 남음', P(act(st, 'A', { type: 'USE_ITEM', index: 0 }, r0).state, 'A').items.length === 1);
+    const st2 = withItem('shield');
+    check('아이템 버리기', P(act(st2, 'B', { type: 'DISCARD_ITEM', index: 0 }).state, 'B').items.length === 0 || !act(st2, 'B', { type: 'DISCARD_ITEM', index: 0 }).ok);
+    check('내 아이템 버리기', P(act(st2, 'A', { type: 'DISCARD_ITEM', index: 0 }).state, 'A').items.length === 0);
   }
 }
 

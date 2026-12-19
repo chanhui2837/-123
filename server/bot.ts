@@ -1,7 +1,9 @@
 // AI 봇: 게임 상황을 분석해 결정을 내린다. (무작위 행동 아님) 금액 단위: 천원
 import { BOARD_SIZE, LOAN_MAX, SPACE_INDEX, TILES, isProperty } from '../shared/board.js';
 import {
+  applyAction,
   buildCost,
+  canUseItemNow,
   currentPlayer,
   effectiveToll,
   forceTimeoutAction,
@@ -14,6 +16,8 @@ import {
   tollFor,
   totalAssets,
 } from '../shared/engine.js';
+import { ITEMS } from '../shared/items.js';
+import { skillForPiece } from '../shared/skills.js';
 import type { BotLevel, GameAction, GameState, LoanRequest, Ownership, PlayerState, Trade } from '../shared/types.js';
 
 export const DICE_P: number[] = (() => {
@@ -200,6 +204,8 @@ export function botDecide(st: GameState, botId: string): GameAction | null {
         const spare = me.cash - reserveFor(st, me, level);
         if (spare > 0 && (due <= 1 || spare >= me.loan.amount)) return { type: 'REPAY_LOAN', amount: Math.min(me.loan.amount, spare) };
       }
+      const it = decideItem(st, me, level);
+      if (it) return it;
       const b = decideBuild(st, me, level);
       if (b) return b;
       if (me.islandTurns > 0 && me.escapeCards > 0) {
@@ -287,4 +293,138 @@ export function botProposeTrade(st: GameState, botId: string): GameAction | null
   }
   if (!best) return null;
   return { type: 'PROPOSE_TRADE', to: best.owner, offerCash: best.offer, offerTiles: [], requestCash: 0, requestTiles: [best.tile] };
+}
+
+// ------------------------------------------------------------
+// 아이템 카드 사용 (스페셜 모드)
+// ------------------------------------------------------------
+function shielded(st: GameState, p: PlayerState, property = false) {
+  const k = st.settings.special ? skillForPiece(p.piece)?.effect.kind : undefined;
+  return k === 'attackShield' || (property && k === 'propertyGuard');
+}
+
+function richestOpponent(st: GameState, me: PlayerState, filter: (p: PlayerState) => boolean = () => true) {
+  return opponents(st, me)
+    .filter(filter)
+    .sort((a, b) => totalAssets(st, b.id) - totalAssets(st, a.id))[0];
+}
+
+/** 이 칸에 멈추면 좋은 정도 (조작 주사위·순간이동용) */
+function landingValue(st: GameState, me: PlayerState, tile: number) {
+  const t = TILES[tile];
+  const o = ownership(st, tile);
+  if (t.kind === 'island') return -150;
+  if (t.kind === 'fundReceive') return st.fund;
+  if (t.kind === 'fundPay') return -150;
+  if (t.kind === 'space') return 60;
+  if (t.kind === 'key') return 20;
+  if (!isProperty(t)) return 0;
+  if (!o) return me.cash >= (t.price ?? 0) + 200 ? 120 + (t.price ?? 0) * 0.1 : 0;
+  if (o.owner === me.id) return 30;
+  return -effectiveToll(st, tile, o) * (o.owner && playerById(st, o.owner)?.tollBoost ? 2 : 1);
+}
+
+function decideItem(st: GameState, me: PlayerState, level: BotLevel): GameAction | null {
+  if (!canUseItemNow(st, me.id) || !me.items.length) return null;
+  if (level === 'easy' && st.turnCounter % 2 === 1) return null; // 쉬움 봇은 가끔만
+  const full = me.items.length >= 3;
+  const tries: GameAction[] = [];
+  me.items.forEach((id, index) => {
+    const def = ITEMS[id];
+    switch (id) {
+      case 'shield':
+        if (!me.shield && (dangerAhead(st, me) >= 100 || full)) tries.push({ type: 'USE_ITEM', index });
+        break;
+      case 'coupon':
+        if (!me.coupon) tries.push({ type: 'USE_ITEM', index });
+        break;
+      case 'extraRoll':
+        if (!me.bonusRoll && me.islandTurns === 0) tries.push({ type: 'USE_ITEM', index });
+        break;
+      case 'tollBoost': {
+        const mine = ownedTiles(st, me.id).reduce((s, t) => s + effectiveToll(st, t, ownership(st, t)), 0);
+        if (!me.tollBoost && (mine >= 300 || (full && mine > 0))) tries.push({ type: 'USE_ITEM', index });
+        break;
+      }
+      case 'island':
+      case 'freeze': {
+        const v = richestOpponent(st, me, (p) => !shielded(st, p) && (id === 'island' ? p.islandTurns === 0 : p.frozen === 0));
+        if (v) tries.push({ type: 'USE_ITEM', index, target: v.id });
+        break;
+      }
+      case 'thief': {
+        const v = opponents(st, me).filter((p) => p.items.length && !shielded(st, p)).sort((a, b) => b.items.length - a.items.length)[0];
+        if (v && !full) tries.push({ type: 'USE_ITEM', index, target: v.id });
+        break;
+      }
+      case 'swap': {
+        if (me.islandTurns > 0) break;
+        // 내 앞의 위험한 구간을 벗어나거나 가방이 꽉 찼을 때
+        if (dangerAhead(st, me) < 300 && !full) break;
+        const v = opponents(st, me).find((p) => p.islandTurns === 0 && !p.spaceTravel && p.pos !== me.pos && !shielded(st, p));
+        if (v) tries.push({ type: 'USE_ITEM', index, target: v.id });
+        break;
+      }
+      case 'demolish': {
+        if (!isLateGame(st)) break;
+        const best = Object.entries(st.props)
+          .filter(([, o]) => o.owner !== me.id && (o.villas || o.building || o.hotel) && !shielded(st, playerById(st, o.owner)!, true))
+          .sort(([a, x], [b, y]) => tollFor(Number(b), y) - tollFor(Number(a), x))[0];
+        if (best) tries.push({ type: 'USE_ITEM', index, tile: Number(best[0]) });
+        break;
+      }
+      case 'takeover': {
+        const res = reserveFor(st, me, level);
+        const best = Object.entries(st.props)
+          .filter(([k, o]) => o.owner !== me.id && me.cash - propertyValue(Number(k), o) >= res && !shielded(st, playerById(st, o.owner)!, true))
+          .sort(([a, x], [b, y]) => tollFor(Number(b), y) - tollFor(Number(a), x))[0];
+        if (best) tries.push({ type: 'USE_ITEM', index, tile: Number(best[0]) });
+        break;
+      }
+      case 'freeBuild': {
+        if (!isLateGame(st)) break;
+        const best = ownedTiles(st, me.id)
+          .filter((t) => TILES[t].kind === 'city' && !ownership(st, t)!.hotel)
+          .sort((a, b) => (TILES[b].hotelToll ?? 0) - (TILES[a].hotelToll ?? 0))[0];
+        if (best != null) tries.push({ type: 'USE_ITEM', index, tile: best });
+        break;
+      }
+      case 'dice': {
+        let bestV = -Infinity;
+        let bestD: [number, number] = [3, 4];
+        for (let a = 1; a <= 6; a++)
+          for (let b = a; b <= 6; b++) {
+            if (me.islandTurns > 0) {
+              if (a !== b) continue;
+            } else if (a === b && me.doubles >= 2) continue;
+            const v = me.islandTurns > 0 ? 50 : landingValue(st, me, (me.pos + a + b) % BOARD_SIZE);
+            if (v > bestV) {
+              bestV = v;
+              bestD = [a, b];
+            }
+          }
+        const random = DICE_P.reduce((s, p, k) => (k >= 2 ? s + p * landingValue(st, me, (me.pos + k) % BOARD_SIZE) : s), 0);
+        if (me.islandTurns > 0 || bestV - random >= 80 || full) tries.push({ type: 'USE_ITEM', index, dice: bestD });
+        break;
+      }
+      case 'teleport': {
+        if (me.islandTurns > 0) break;
+        let best = -1;
+        let bestV = 100;
+        for (let t = 0; t < BOARD_SIZE; t++) {
+          if (t === SPACE_INDEX || t === me.pos) continue;
+          const v = landingValue(st, me, t);
+          if (v > bestV) {
+            bestV = v;
+            best = t;
+          }
+        }
+        if (best >= 0) tries.push({ type: 'USE_ITEM', index, tile: best });
+        break;
+      }
+    }
+    void def;
+  });
+  for (const a of tries) if (applyAction(st, me.id, a, () => 0).ok) return a;
+  return null;
 }

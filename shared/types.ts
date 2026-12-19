@@ -1,3 +1,5 @@
+import type { ItemId } from './items.js';
+
 export type BotLevel = 'easy' | 'normal' | 'hard';
 
 export type PieceRef = { kind: 'preset'; id: string } | { kind: 'custom'; userId: string; rev: number };
@@ -25,6 +27,25 @@ export interface PlayerState {
   laps: number; // 출발지를 지난 횟수
   loan: { amount: number; dueRound: number } | null;
   loanUsed: boolean;
+  // --- 스페셜 모드 ---
+  /** 보유 아이템 카드 */
+  items: ItemId[];
+  /** 얼음: 남은 쉬는 차례 */
+  frozen: number;
+  /** 방패: 다음 통행료 1회 막기 */
+  shield: boolean;
+  /** 통행료 2배 (내 다음 차례 시작 전까지) */
+  tollBoost: boolean;
+  /** 반값 쿠폰: 다음 땅 구매 반값 */
+  coupon: boolean;
+  /** 이번 차례 끝나고 한 번 더 굴림 */
+  bonusRoll: boolean;
+  /** 조작 주사위로 정한 다음 주사위 */
+  nextDice: [number, number] | null;
+  /** 지금까지 산 땅 수 (스킬 조건) */
+  landsBought: number;
+  /** 마지막으로 아이템을 쓴 턴 번호 (한 차례에 1장) */
+  itemUsedTurn: number;
 }
 
 export interface LoanRequest {
@@ -79,7 +100,7 @@ export interface Trade extends TradeTerms {
 export interface LogEntry {
   t: number;
   text: string;
-  kind: 'info' | 'money' | 'buy' | 'build' | 'toll' | 'card' | 'turn' | 'trade' | 'danger' | 'system' | 'skill';
+  kind: 'info' | 'money' | 'buy' | 'build' | 'toll' | 'card' | 'turn' | 'trade' | 'danger' | 'system' | 'skill' | 'item';
   player?: string;
 }
 
@@ -153,7 +174,9 @@ export type GameAction =
   | ({ type: 'PROPOSE_TRADE'; to: string } & TradeTerms)
   | ({ type: 'COUNTER_TRADE'; tradeId: string } & TradeTerms)
   | { type: 'RESPOND_TRADE'; tradeId: string; accept: boolean }
-  | { type: 'CANCEL_TRADE'; tradeId: string };
+  | { type: 'CANCEL_TRADE'; tradeId: string }
+  | { type: 'USE_ITEM'; index: number; target?: string; tile?: number; dice?: [number, number] }
+  | { type: 'DISCARD_ITEM'; index: number };
 
 export type GameEvent =
   | { type: 'dice'; player: string; dice: [number, number]; double: boolean }
@@ -175,7 +198,9 @@ export type GameEvent =
   | { type: 'turn'; player: string; round: number }
   | { type: 'fund'; player: string; amount: number; receive: boolean }
   | { type: 'gameover'; winner: string | null; ranking: string[] }
-  | { type: 'waiver'; player: string; tile: number };
+  | { type: 'waiver'; player: string; tile: number }
+  | { type: 'item'; player: string; item: ItemId; action: 'gain' | 'use' | 'lost' | 'blocked' | 'stolen'; target?: string; text: string }
+  | { type: 'freeze'; player: string; skipped?: boolean };
 
 export interface ServerGameMessage {
   state: GameState;

@@ -8,6 +8,8 @@ import { SettingsForm } from '../pages/Settings';
 import { sound } from '../sound';
 import { Board, type PieceAnim, type TileFx } from './Board';
 import { DicePair } from './Dice';
+import { ItemHand, ItemModal } from './Items';
+import { ITEMS } from '@shared/items';
 import { BuildModal, GoldenCard, PlayerCard, PlayerDetail, SideTabs, TileInfo, TradeModal, type MoneyFloat } from './GameUI';
 import { LOAN_MAX, SPACE_INDEX, TILES, formatMoney, ESCAPE_CARD_SELL, WAIVER_CARD_SELL } from '@shared/board';
 import { canBuildNow, isLateGame, liquidationValue, ownedTiles, priceFor, propertyValue, skillOf, totalAssets } from '@shared/engine';
@@ -125,6 +127,13 @@ export default function GamePage({ gameId }: { gameId: string }) {
     const t = setTimeout(() => setSkillPop(null), 1700);
     return () => clearTimeout(t);
   }, [skillPop])
+  const [itemOpen, setItemOpen] = useState<number | null>(null);
+  const [itemPop, setItemPop] = useState<{ id: number; emoji: string; name: string; text: string; color: string; tone: string } | null>(null);
+  useEffect(() => {
+    if (!itemPop) return;
+    const t = setTimeout(() => setItemPop(null), 1500);
+    return () => clearTimeout(t);
+  }, [itemPop]);
   const [showLoan, setShowLoan] = useState(false);
   const [loanAmt, setLoanAmt] = useState(50);
 
@@ -299,6 +308,28 @@ export default function GamePage({ gameId }: { gameId: string }) {
           await wait(e.delta ? 650 : 750);
           break;
         }
+        case 'item': {
+          const def = ITEMS[e.item];
+          const who = nameOf(st, e.player);
+          const tgt = e.target ? nameOf(st, e.target) : '';
+          const map: Record<string, [string, string]> = {
+            gain: [`${who} 아이템 획득`, e.text],
+            use: [`${who} 아이템 사용`, tgt ? `→ ${tgt}` : e.text],
+            lost: [`${who} 가방이 꽉 참`, '카드를 놓쳤어요'],
+            blocked: [`${who}`, e.text],
+            stolen: [`${who} 아이템 강탈`, `${tgt}님에게서`],
+          };
+          const [title, sub] = map[e.action];
+          sound.play(e.action === 'use' ? 'card' : e.action === 'lost' ? 'pay' : 'coin');
+          setItemPop({ id: idc.current++, emoji: def.emoji, name: def.name, text: `${title} · ${sub}`, color: def.color, tone: e.action });
+          await wait(e.action === 'gain' || e.action === 'lost' ? 650 : 950);
+          break;
+        }
+        case 'freeze':
+          sound.play('island');
+          banner({ text: e.skipped ? '❄️ 얼어서 쉬어요' : '❄️ 얼음!', sub: nameOf(st, e.player), tone: 'blue' }, 1100);
+          await wait(e.skipped ? 900 : 600);
+          break;
         case 'deed':
           setProps(st.props);
           sound.play('trade');
@@ -904,6 +935,25 @@ export default function GamePage({ gameId }: { gameId: string }) {
             )}
           </AnimatePresence>
           <AnimatePresence>
+            {itemPop && (
+              <motion.div
+                key={itemPop.id}
+                initial={{ y: 30, opacity: 0, rotate: -6, scale: 0.8 }}
+                animate={{ y: 0, opacity: 1, rotate: 0, scale: 1 }}
+                exit={{ y: -30, opacity: 0 }}
+                className="pointer-events-none absolute left-1/2 top-[58%] z-[68] flex -translate-x-1/2 items-center gap-2 rounded-2xl border-2 border-white/50 px-4 py-2 shadow-2xl"
+                style={{ background: `linear-gradient(135deg, ${itemPop.color}, #1e1b2e)` }}
+              >
+                <span className="text-4xl">{itemPop.emoji}</span>
+                <div>
+                  <div className="font-display text-xl leading-tight text-white">{itemPop.name}</div>
+                  <div className="text-xs text-white/85">{itemPop.text}</div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+          <ItemHand st={displayState} meId={meId} busy={busy} onOpen={setItemOpen} />
+          <AnimatePresence>
             {st.loanRequest && st.loanRequest.player !== meId && !meP.bankrupt && st.loanRequest.responses[meId] === undefined && !busy && (
               <motion.div
                 key={st.loanRequest.id}
@@ -969,6 +1019,15 @@ export default function GamePage({ gameId }: { gameId: string }) {
         canSell={sellable}
         onSell={(t, part) => act({ type: 'SELL', tile: t, part })}
         onBuild={(t, kind) => act({ type: 'BUILD', tile: t, kind })}
+      />
+      <ItemModal
+        st={displayState}
+        meId={meId}
+        index={itemOpen}
+        busy={busy || sending}
+        onClose={() => setItemOpen(null)}
+        onUse={(a) => act(a)}
+        onDiscard={(i) => act({ type: 'DISCARD_ITEM', index: i })}
       />
       <BuildModal open={showBuild && canBuildNow(displayState, meId)} onClose={() => setShowBuild(false)} st={displayState} meId={meId} onBuild={(t, kind) => act({ type: 'BUILD', tile: t, kind })} />
       <Modal open={showLoan} onClose={() => setShowLoan(false)} title="💳 은행 대출">

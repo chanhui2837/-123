@@ -5,7 +5,9 @@ import { PageShell } from '../components/ui';
 import { CARDS, FUND_PAY, ISLAND_TURNS, LOAN_MAX, SALARY, SPACE_FEE, START_CASH, START_CASH_2P, TILES, formatMoney, GROUP_COLORS, GROUP_NAMES } from '@shared/board';
 import { PresetSvg } from '../components/Piece';
 import { PIECES } from '@shared/pieces';
-import { CUSTOM_SKILL, SKILLS } from '@shared/skills';
+import { CATEGORY_COLOR, CUSTOM_SKILL, SKILLS } from '@shared/skills';
+import { ITEMS, ITEM_IDS, ITEM_SLOTS } from '@shared/items';
+import { ItemCardView } from '../game/Items';
 import { sound } from '../sound';
 
 const TUTORIAL = [
@@ -21,7 +23,7 @@ const TUTORIAL = [
 
 export default function Rules() {
   const { go } = useApp();
-  const [tab, setTab] = useState<'tutorial' | 'rules' | 'board' | 'cards' | 'skills'>('tutorial');
+  const [tab, setTab] = useState<'tutorial' | 'rules' | 'board' | 'cards' | 'skills' | 'items'>('tutorial');
   const [step, setStep] = useState(0);
   const cities = TILES.filter((t) => t.kind === 'city');
   const specials = TILES.filter((t) => t.kind === 'special');
@@ -35,6 +37,7 @@ export default function Rules() {
             ['board', '도시 정보'],
             ['cards', '황금열쇠'],
             ['skills', '말 스킬'],
+            ['items', '아이템 카드'],
           ] as const
         ).map(([k, l]) => (
           <button
@@ -199,7 +202,7 @@ export default function Rules() {
       {tab === 'skills' && (
         <div>
           <div className="panel mb-4 p-4 text-sm leading-relaxed text-white/80">
-            <b className="text-fuchsia-200">✨ 스페셜 모드</b>에서는 말마다 스킬이 하나씩 있어요. 직접 누르는 게 아니라 <b>조건이 맞을 때마다 자동으로</b> 발동합니다. 일반 모드에서는 스킬이 없어요. 은행에서 받는 돈은 다른 플레이어의 돈이 아니라 은행에서 나옵니다.
+            <b className="text-fuchsia-200">✨ 스페셜 모드</b>에서는 말마다 스킬이 하나씩 있어요. 직접 누르는 게 아니라 <b>조건이 맞을 때마다 자동으로</b> 발동합니다. 일반 모드에서는 스킬이 없어요. 스킬은 돈·공격·이동·건설·방어·아이템 6가지 종류가 있어요. (방어 스킬을 가진 말은 공격을 튕겨낼 수 있어요)
           </div>
           <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
             {PIECES.map((p) => (
@@ -209,7 +212,12 @@ export default function Rules() {
                   <div className="text-xs text-white/50">
                     {p.name} · {p.category}
                   </div>
-                  <div className="font-bold text-fuchsia-200">{SKILLS[p.id]?.name}</div>
+                  <div className="font-bold text-fuchsia-200">
+                    {SKILLS[p.id]?.name}{' '}
+                    <span className="rounded px-1.5 py-0.5 text-[10px] text-white" style={{ background: CATEGORY_COLOR[SKILLS[p.id].category] + '66' }}>
+                      {SKILLS[p.id].category}
+                    </span>
+                  </div>
                   <div className="text-xs text-white/70">{SKILLS[p.id]?.desc}</div>
                 </div>
               </div>
@@ -222,6 +230,27 @@ export default function Rules() {
                 <div className="text-xs text-white/70">{CUSTOM_SKILL.desc}</div>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'items' && (
+        <div>
+          <div className="panel mb-4 p-4 text-sm leading-relaxed text-white/80">
+            <b className="text-violet-200">🃏 아이템 카드</b>는 <b>✨ 스페셜 모드</b>에서 <b>땅을 살 때마다 1장씩</b> 받아요. 스킬과 달리 <b>내가 원할 때</b> 쓸 수 있어요. 내 차례에 주사위를 굴리기 전, 한 차례에 1장씩 쓸 수 있고 최대 {ITEM_SLOTS}장까지 가질 수 있어요(마술 모자·붕어빵치노는 4장). 가방이 꽉 차면 새 카드는 놓치니, 필요 없는 카드는 버려서 자리를 만드세요. 다른 사람이 어떤 카드를 가졌는지는 모두에게 보여요.
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {ITEM_IDS.map((id) => (
+              <div key={id} className="panel flex items-center gap-3 p-3">
+                <ItemCardView def={ITEMS[id]} size="sm" />
+                <div className="min-w-0">
+                  <div className="font-bold">
+                    {ITEMS[id].name} {ITEMS[id].attack && <span className="text-[10px] text-rose-300">⚔️공격</span>}
+                  </div>
+                  <div className="text-xs text-white/70">{ITEMS[id].desc}</div>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       )}

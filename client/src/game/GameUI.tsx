@@ -4,6 +4,7 @@ import { CARDS, GROUP_COLORS, GROUP_NAMES, QUICK_CHATS, TILES, formatMoney, SPAC
 import { buildCostFor, skillOf, canBuildNow, effectiveToll, liquidationValue, ownedTiles, propertyValue, tollFor, totalAssets } from '@shared/engine';
 import type { CardCounts, ChatEntry, GameState, LogEntry, Ownership, PlayerState, Trade, TradeTerms } from '@shared/types';
 import { Avatar, Modal } from '../components/ui';
+import { SkillBadge, StatusChips } from './Items';
 import { PieceView } from '../components/Piece';
 import { sound } from '../sound';
 
@@ -107,14 +108,16 @@ export function PlayerCard({
           {p.spaceTravel && <span className="rounded bg-indigo-500/40 px-1.5 py-0.5">🚀 우주여행</span>}
           {p.waiverCards > 0 && <span className="rounded bg-amber-500/30 px-1.5 py-0.5">🎟️ 우대권 {p.waiverCards}</span>}
           {p.escapeCards > 0 && <span className="rounded bg-emerald-500/30 px-1.5 py-0.5">📻 무전기</span>}
-          {skillOf(st, p) && (
-            <span className="rounded bg-fuchsia-500/30 px-1.5 py-0.5 text-fuchsia-100" title={skillOf(st, p)!.desc}>
-              ✨ {skillOf(st, p)!.name}
-            </span>
-          )}
+          <SkillBadge st={st} p={p} />
+          <StatusChips st={st} p={p} />
           {p.loan && <span className="rounded bg-rose-500/30 px-1.5 py-0.5">💳 대출 {formatMoney(p.loan.amount)} ({p.loan.dueRound}R까지)</span>}
           {!p.isBot && !p.connected && !p.bankrupt && <span className="rounded bg-gray-500/40 px-1.5 py-0.5">연결 끊김</span>}
           {p.bankrupt && <span className="rounded bg-rose-600/60 px-1.5 py-0.5">파산</span>}
+        </div>
+      )}
+      {compact && st.settings.special && (
+        <div className="mt-1 flex flex-wrap gap-0.5 pl-1.5 text-[9px]">
+          <StatusChips st={st} p={p} compact />
         </div>
       )}
       {isCurrent && st.status === 'playing' && (
@@ -584,6 +587,7 @@ const LOG_COLOR: Record<LogEntry['kind'], string> = {
   danger: 'text-rose-300 font-bold',
   system: 'text-gold-300 font-bold',
   skill: 'text-fuchsia-300 font-bold',
+  item: 'text-violet-200 font-semibold',
 };
 
 export function SideTabs({
@@ -772,6 +776,7 @@ export function PlayerDetail({ pid, st, onClose, onTile }: { pid: string | null;
           <div className="flex flex-wrap gap-1.5 text-xs">
             <span className="rounded bg-white/10 px-2 py-1">우대권 {p.waiverCards}</span>
             <span className="rounded bg-white/10 px-2 py-1">무전기 {p.escapeCards}</span>
+            <StatusChips st={st} p={p} />
             {p.loan && <span className="rounded bg-rose-500/30 px-2 py-1">대출 {formatMoney(p.loan.amount)} · {p.loan.dueRound}라운드까지</span>}
             {p.islandTurns > 0 && <span className="rounded bg-sky-500/30 px-2 py-1">무인도 {p.islandTurns}턴</span>}
             {p.isBot && <span className="rounded bg-violet-500/30 px-2 py-1">AI {LV[p.botLevel ?? 'normal']}</span>}

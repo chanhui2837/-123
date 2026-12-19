@@ -19,7 +19,7 @@ import type { Repo } from './db.js';
 /** 주사위·셔플은 서버의 암호학적 난수로만 결정 */
 export const secureRng: Rng = (n) => crypto.randomInt(0, n);
 
-const TURN_ACTIONS = new Set(['ROLL', 'USE_ESCAPE', 'BUY', 'PASS', 'BUILD', 'USE_WAIVER', 'SPACE_TRAVEL', 'SELL', 'SELL_CARD', 'GIVE_DEED', 'REQUEST_LOAN', 'REPAY_LOAN', 'PAY_DEBT', 'BANKRUPT']);
+const TURN_ACTIONS = new Set(['ROLL', 'USE_ESCAPE', 'BUY', 'PASS', 'BUILD', 'USE_WAIVER', 'SPACE_TRAVEL', 'SELL', 'SELL_CARD', 'GIVE_DEED', 'REQUEST_LOAN', 'REPAY_LOAN', 'PAY_DEBT', 'BANKRUPT', 'USE_ITEM']);
 
 interface LiveGame {
   state: GameState;
