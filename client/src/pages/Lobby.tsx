@@ -7,6 +7,7 @@ import { PieceView, PresetSvg } from '../components/Piece';
 import { sound } from '../sound';
 import { formatMoney } from '@shared/board';
 import { tierOf } from '@shared/shop';
+import { colorHex } from '@shared/colors';
 
 interface ResumeGame {
   id: string;
@@ -127,6 +128,8 @@ export default function Lobby() {
   }
 
   const s = me.stats;
+  // 설정에서 고른 내 색 (자동이면 금색)
+  const myColor = colorHex(me.settings?.color) ?? '#f5b81c';
   const pieceRef = me.piece.kind === 'custom' ? { kind: 'custom' as const, userId: me.id, rev: me.customRev } : me.piece;
 
   return (
@@ -135,7 +138,7 @@ export default function Lobby() {
         {/* 상단 바 */}
         <div className="panel mb-5 flex flex-wrap items-center gap-3 p-3 sm:p-4">
           <button className="flex items-center gap-3 text-left" onClick={() => go({ name: 'profile' })}>
-            <Avatar src={me.avatar} name={me.nickname} size={48} ring="#f5b81c" />
+            <Avatar src={me.avatar} name={me.nickname} size={48} ring={myColor} />
             <div>
               <div className="font-display text-xl">{me.nickname}</div>
               <div className="text-xs text-white/50">
@@ -144,7 +147,7 @@ export default function Lobby() {
             </div>
           </button>
           <div className="ml-2 hidden sm:block">
-            <PieceView piece={pieceRef} size={44} color="#f5b81c" />
+            <PieceView piece={pieceRef} size={44} color={myColor} />
           </div>
           <div className="flex gap-2">
             <button className="flex items-center gap-1.5 rounded-xl border border-gold-400/40 bg-gold-500/15 px-3 py-2 text-sm font-bold text-gold-200" onClick={() => go({ name: 'shop' })} title="코인 · 상점">

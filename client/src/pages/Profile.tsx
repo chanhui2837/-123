@@ -9,6 +9,7 @@ import { CUSTOM_SKILL, SKILLS } from '@shared/skills';
 import { sound } from '../sound';
 import { PETS, SHOP_PIECES, isShopPiece, pieceGrade, tierOf } from '@shared/shop';
 import { GradeBadge, PetView, gradeFrame } from '../components/Grade';
+import { colorHex } from '@shared/colors';
 
 /** 이미지 파일을 정사각형으로 잘라 작은 크기로 변환 */
 export async function fileToSquareDataUrl(file: File, size: number, type: 'image/jpeg' | 'image/png' | 'image/webp', fit: 'cover' | 'contain' = 'cover'): Promise<string> {
@@ -42,6 +43,8 @@ export default function Profile() {
   const [pw, setPw] = useState({ current: '', next: '', next2: '' });
   const fileRef = useRef<HTMLInputElement>(null);
   if (!me) return null;
+  // 설정에서 고른 내 색 (자동이면 금색)
+  const myColor = colorHex(me.settings?.color) ?? '#f5b81c';
 
   async function patch(body: any, okMsg?: string) {
     try {
@@ -64,7 +67,7 @@ export default function Profile() {
         <div className="space-y-4">
           <div className="panel flex flex-col items-center p-6">
             <div className="relative">
-              <Avatar src={me.avatar} name={me.nickname} size={112} ring="#f5b81c" />
+              <Avatar src={me.avatar} name={me.nickname} size={112} ring={myColor} />
               <button className="btn-primary absolute -bottom-1 -right-1 h-9 w-9 rounded-full p-0" onClick={() => fileRef.current?.click()} title="사진 변경">
                 📷
               </button>
