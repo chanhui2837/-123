@@ -329,6 +329,17 @@ function petCut(st: GameState, p: PlayerState, kind: 'tollCut' | 'fundCut' | 'ca
   return amount - cut;
 }
 
+/** 불이익으로 내는 돈 늘리기 */
+function penaltyUp(st: GameState, p: PlayerState, amount: number, pct: number, ev: GameEvent[], what: string) {
+  if (!pct || amount <= 0) return amount;
+  const add = Math.round((amount * pct) / 100);
+  if (add > 0) {
+    ev.push({ type: 'pet', player: p.id, pet: p.pet ?? '', text: `불이익: ${what} +${pct}%` });
+    log(st, `⚠️ 불이익: ${p.name}님은 ${what}을(를) ${pct}% 더 냅니다. (+${formatMoney(add)}원)`, 'danger', p.id);
+  }
+  return amount + add;
+}
+
 /** 게임 중 코인 적립 */
 function earnCoins(p: PlayerState, n: number) {
   if (p.isBot) return;
@@ -511,7 +522,10 @@ function stealItem(st: GameState, thief: PlayerState, victim: PlayerState, ev: G
 /** 이 플레이어가 증서를 살 때 내는 값 */
 export function priceFor(st: GameState, p: PlayerState, tile: number): number {
   const base = TILES[tile].price ?? 0;
-  return st.settings.special && p.coupon ? Math.round(base / 2) : base;
+  let price = st.settings.special && p.coupon ? Math.round(base / 2) : base;
+  const tax = eff(st, p, 'buyTax');
+  if (tax) price = Math.round(price * (1 + tax.pct / 100));
+  return price;
 }
 
 /** 은행에 팔 때 받는 값 (원작: 산 값 그대로) */
@@ -570,10 +584,12 @@ function give(st: GameState, p: PlayerState, amount: number, reason: string, ev:
 }
 
 function paySalary(st: GameState, p: PlayerState, ev: GameEvent[]) {
-  p.cash += SALARY;
+  const cut = Math.min(SALARY, (eff(st, p, 'salaryCut')?.amount ?? 0) + (petEff(p, 'salaryCut')?.amount ?? 0));
+  const pay = SALARY - cut;
+  p.cash += pay;
   p.laps++;
-  ev.push({ type: 'salary', player: p.id, amount: SALARY });
-  log(st, `${p.name}님이 출발지를 지나 월급 ${formatMoney(SALARY)}원을 받았습니다.`, 'money', p.id);
+  ev.push({ type: 'salary', player: p.id, amount: pay });
+  log(st, `${p.name}님이 출발지를 지나 월급 ${formatMoney(pay)}원을 받았습니다.${cut ? ` (불이익으로 ${formatMoney(cut)}원 감소)` : ''}`, cut ? 'danger' : 'money', p.id);
   earnCoins(p, PLAY_COINS.salary);
   const ps = petEff(p, 'salaryPlus');
   if (ps) firePet(st, p, ev, '월급 보너스!', ps.amount);
@@ -649,12 +665,30 @@ function sendToIsland(st: GameState, p: PlayerState, ev: GameEvent[], reason: st
     return;
   }
   const short = eff(st, p, 'islandShort');
-  p.islandTurns = short ? short.turns : ISLAND_TURNS;
+  const extra = (eff(st, p, 'islandExtra')?.turns ?? 0) + (petEff(p, 'islandExtra')?.turns ?? 0);
+  p.islandTurns = Math.min(6, (short ? short.turns : ISLAND_TURNS) + extra);
   p.doubles = 0;
   p.freedRoll = false;
   ev.push({ type: 'island', player: p.id });
   log(st, `🏝️ ${p.name}님이 ${reason}무인도에 갇혔습니다. (${p.islandTurns}턴)`, 'danger', p.id);
   if (short) fireSkill(st, p, ev, `무인도에 ${short.turns}턴만 갇혀요.`);
+  if (extra) log(st, `⚠️ 불이익: ${p.name}님은 무인도에 ${extra}턴 더 갇혀요.`, 'danger', p.id);
+  const fine = eff(st, p, 'islandFine')?.amount ?? 0;
+  const pfine = petEff(p, 'islandFine')?.amount ?? 0;
+  if (fine) penaltyPay(st, p, fine, `「${skillOf(st, p)!.name}」 불이익(무인도)`, ev);
+  if (pfine) penaltyPay(st, p, pfine, `펫 「${petById(p.pet)!.name}」 불이익(무인도)`, ev);
+}
+
+/** 불이익 벌금: 가진 현금 안에서만 은행에 낸다 (파산·빚 단계로 넘어가지 않음) */
+function penaltyPay(st: GameState, p: PlayerState, amount: number, reason: string, ev: GameEvent[]) {
+  const pay = Math.min(Math.max(0, p.cash), amount);
+  if (pay <= 0) {
+    log(st, `⚠️ ${reason}: 낼 현금이 없어 넘어갑니다.`, 'danger', p.id);
+    return;
+  }
+  p.cash -= pay;
+  ev.push({ type: 'money', player: p.id, delta: -pay, reason });
+  log(st, `⚠️ ${p.name}님 ${reason}: ${formatMoney(pay)}원${pay < amount ? ` (현금이 모자라 ${formatMoney(amount)}원 중 일부만)` : ''}`, 'danger', p.id);
 }
 
 type DebtResume = 'next' | 'turnStart';
@@ -938,13 +972,19 @@ function resolveTile(st: GameState, p: PlayerState, ev: GameEvent[], depth = 0, 
     }
     case 'fundPay':
       {
-        const fee = petCut(st, p, 'fundCut', FUND_PAY, ev, '기금');
+        const fee = penaltyUp(st, p, petCut(st, p, 'fundCut', FUND_PAY, ev, '기금'), petEff(p, 'fundUp')?.pct ?? 0, ev, '기금');
         log(st, `${p.name}님이 사회복지기금 ${formatMoney(fee)}원을 냅니다.`, 'money', p.id);
         ev.push({ type: 'fund', player: p.id, amount: fee, receive: false });
         chargeCurrent(st, p, fee, 'fund', '사회복지기금', ev);
       }
       break;
     case 'key': {
+      const kc = petEff(p, 'keyCash');
+      if (kc) firePet(st, p, ev, '황금열쇠 칸 보너스!', kc.amount);
+      const kf = eff(st, p, 'keyFine')?.amount ?? 0;
+      if (kf) penaltyPay(st, p, kf, `「${skillOf(st, p)!.name}」 불이익(황금열쇠 칸)`, ev);
+      const pkf = petEff(p, 'keyFine')?.amount ?? 0;
+      if (pkf) penaltyPay(st, p, pkf, `펫 「${petById(p.pet)!.name}」 불이익(황금열쇠 칸)`, ev);
       if (eff(st, p, 'itemOnKey')) {
         fireSkill(st, p, ev, '황금열쇠 칸에서 아이템 카드 획득!');
         gainItem(st, p, ev, skillOf(st, p)!.name);
@@ -993,6 +1033,7 @@ function resolveTile(st: GameState, p: PlayerState, ev: GameEvent[], depth = 0, 
             break;
           }
           amount = petCut(st, p, 'tollCut', amount, ev, '통행료');
+          amount = penaltyUp(st, p, amount, (eff(st, p, 'tollUp')?.pct ?? 0) + (petEff(p, 'tollUp')?.pct ?? 0), ev, '통행료');
         }
         if (amount === 0) log(st, `${tile.name}은(는) 전반전이라 통행료가 없습니다.`, 'info', p.id);
         else if (p.waiverCards > 0) {
@@ -1074,7 +1115,7 @@ function drawCard(st: GameState, p: PlayerState, ev: GameEvent[], depth: number)
       give(st, p, e.amount, card.title, ev);
       break;
     case 'pay':
-      chargeCurrent(st, p, petCut(st, p, 'cardCut', e.amount, ev, card.title), 'bank', card.title, ev);
+      chargeCurrent(st, p, penaltyUp(st, p, petCut(st, p, 'cardCut', e.amount, ev, card.title), petEff(p, 'cardUp')?.pct ?? 0, ev, card.title), 'bank', card.title, ev);
       break;
     case 'collectAll': {
       const bb = eff(st, p, 'birthdayBoost');
@@ -1090,7 +1131,7 @@ function drawCard(st: GameState, p: PlayerState, ev: GameEvent[], depth: number)
       }
       const c = buildingCounts(st, p.id);
       const amount = c.villa * e.villa + c.building * e.building + c.hotel * e.hotel;
-      if (amount > 0) chargeCurrent(st, p, petCut(st, p, 'cardCut', amount, ev, card.title), 'bank', card.title, ev);
+      if (amount > 0) chargeCurrent(st, p, penaltyUp(st, p, petCut(st, p, 'cardCut', amount, ev, card.title), petEff(p, 'cardUp')?.pct ?? 0, ev, card.title), 'bank', card.title, ev);
       else log(st, `${p.name}님은 건물이 없어 낼 돈이 없습니다.`, 'info', p.id);
       break;
     }

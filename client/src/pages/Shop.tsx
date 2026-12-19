@@ -73,13 +73,13 @@ export default function Shop() {
         {GRADE_ORDER.map((g) => (
           <GradeBadge key={g} grade={g} />
         ))}
-        <span className="ml-1">· 등급이 높을수록 드물고 비싸며 능력이 조금 더 좋아요 (너무 세지 않게 조정했어요)</span>
+        <span className="ml-1">· 등급마다 5종씩, 비쌀수록 능력도 세지만 불이익도 커요</span>
       </div>
 
       {tab === 'pieces' && (
         <>
           <div className="panel mb-4 p-3 text-sm text-white/70">
-            상점 말의 능력은 <b className="text-fuchsia-200">✨ 스페셜 모드</b>에서 작동하는 스킬이에요. 기본 말 43종은 모두 <GradeBadge grade="common" /> 등급으로 무료예요.
+            상점 말의 능력은 <b className="text-fuchsia-200">✨ 스페셜 모드</b>에서 작동해요. 기본 말 {PIECES.length - shopPieces.length}종은 모두 <GradeBadge grade="common" /> 등급으로 무료예요. 비쌀수록 능력이 세지만 <b className="text-rose-300">👎 불이익</b>도 커져요. 동물은 말이 아니라 펫이에요.
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {shopPieces.map((p) => {
@@ -101,7 +101,10 @@ export default function Shop() {
                       </div>
                     </div>
                   </div>
-                  <div className="mt-2 flex-1 text-xs leading-relaxed text-white/75">{sk.desc}</div>
+                  <div className="mt-2 flex-1 text-xs leading-relaxed">
+                    <div className="text-emerald-200">👍 {sk.desc}</div>
+                    {sk.cons && <div className="mt-1 text-rose-300">👎 {sk.cons}</div>}
+                  </div>
                   <div className="mt-3">
                     {using ? (
                       <div className="rounded-xl bg-emerald-500/20 py-2 text-center text-sm font-bold text-emerald-200">✔ 사용 중</div>
@@ -125,7 +128,7 @@ export default function Shop() {
       {tab === 'pets' && (
         <>
           <div className="panel mb-4 p-3 text-sm text-white/70">
-            펫을 장착하면 말에게 작은 이득이 생겨요. 펫 능력은 <b>🎲 일반 모드와 ✨ 스페셜 모드 모두</b>에서 작동해요. 기본으로 주는 펫은 없고 상점에서 사야 해요. 펫은 하나만 장착할 수 있어요.
+            동물은 모두 펫이에요. 펫을 장착하면 말에게 이득이 생기고, 펫 능력은 <b>🎲 일반 모드와 ✨ 스페셜 모드 모두</b>에서 작동해요. 기본으로 주는 펫은 없고 상점에서 사야 해요. 비싼 펫일수록 이득이 크지만 <b className="text-rose-300">👎 불이익</b> 조건이 걸리면 손해도 커요. 펫은 하나만 장착할 수 있어요.
             {me.pet && (
               <button className="btn-ghost ml-2 px-2 py-1 text-xs" onClick={() => equip({ pet: null }, '펫을 해제했어요.')}>
                 펫 해제
@@ -148,7 +151,10 @@ export default function Shop() {
                         <div className="text-xs font-bold text-emerald-200">🐾 {pt.ability}</div>
                       </div>
                     </div>
-                    <div className="mt-2 flex-1 text-xs leading-relaxed text-white/75">{pt.desc}</div>
+                    <div className="mt-2 flex-1 text-xs leading-relaxed">
+                      <div className="text-emerald-200">👍 {pt.desc}</div>
+                      <div className="mt-1 text-rose-300">👎 {pt.cons}</div>
+                    </div>
                     <div className="mt-3">
                       {using ? (
                         <div className="rounded-xl bg-emerald-500/20 py-2 text-center text-sm font-bold text-emerald-200">✔ 장착 중</div>
@@ -220,7 +226,7 @@ export default function Shop() {
             <div className="mt-2 text-xs text-white/50">봇이 있는 게임은 트로피가 절반, 코인이 70%예요. 트로피는 0 아래로 내려가지 않아요.</div>
           </div>
           <div className="panel p-4 text-sm text-white/70 md:col-span-2">
-            등급 가격대: {GRADE_ORDER.map((g) => `${GRADES[g].name}`).join(' < ')} · 말 🪙400~8,000 · 펫 🪙250~11,000
+            등급 가격대: {GRADE_ORDER.map((g) => `${GRADES[g].name}`).join(' < ')} · 말 🪙500~12,000 · 펫 🪙300~22,000 · 등급마다 말 5종, 펫 5종
           </div>
         </div>
       )}

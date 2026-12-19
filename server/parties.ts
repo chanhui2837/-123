@@ -6,6 +6,7 @@ import type { NewPlayer } from '../shared/engine.js';
 import type { GameManager } from './games.js';
 import type { UserDoc } from './db.js';
 import { canUsePiece, petById } from '../shared/shop.js';
+import { PIECE_IDS } from '../shared/pieces.js';
 
 export interface Member {
   userId: string;
@@ -40,7 +41,7 @@ const BOT_PIECES = ['robot', 'ufo', 'dragon', 'rocket', 'tank', 'penguin'];
 export function pieceRefFor(u: UserDoc): PieceRef {
   if (u.piece.kind === 'custom' && u.customPiece) return { kind: 'custom', userId: u._id, rev: u.customRev };
   const id = u.piece.kind === 'preset' ? u.piece.id : 'car';
-  return { kind: 'preset', id: canUsePiece({ kind: 'preset', id }, u.ownedPieces ?? []) ? id : 'car' };
+  return { kind: 'preset', id: PIECE_IDS.includes(id) && canUsePiece({ kind: 'preset', id }, u.ownedPieces ?? []) ? id : 'car' };
 }
 
 /** 장착한 펫 (가지고 있을 때만) */

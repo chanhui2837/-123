@@ -62,12 +62,13 @@ async function main() {
   ok('로그인 유지(/api/me)', (await http('/api/me', undefined, login.cookie)).data.user?.username === users[0]);
   ok('비로그인 차단', (await http('/api/me')).status === 401);
   ok('닉네임 변경', (await http('/api/me', { nickname: '앨리스' }, cookies[0], 'PATCH')).data.user?.nickname === '앨리스');
-  ok('말 선택 저장', (await http('/api/me', { piece: { kind: 'preset', id: 'dragon' } }, cookies[0], 'PATCH')).data.user?.piece?.id === 'dragon');
+  ok('말 선택 저장', (await http('/api/me', { piece: { kind: 'preset', id: 'king' } }, cookies[0], 'PATCH')).data.user?.piece?.id === 'king');
+  ok('동물은 말로 선택 불가 (펫으로 이동)', (await http('/api/me', { piece: { kind: 'preset', id: 'cat' } }, cookies[0], 'PATCH')).status === 400);
   ok('없는 말 거부', (await http('/api/me', { piece: { kind: 'preset', id: 'nope' } }, cookies[0], 'PATCH')).status === 400);
   // ---------- 코인·상점 ----------
   const m0 = (await http('/api/me', undefined, cookies[1])).data.user;
   ok('가입 환영 코인 100·트로피 0·펫 없음', m0.coins === 100 && m0.trophies === 0 && m0.pet === null && m0.ownedPets.length === 0);
-  ok('안 산 상점 말 선택 거부', (await http('/api/me', { piece: { kind: 'preset', id: 'starwhale' } }, cookies[1], 'PATCH')).status === 400);
+  ok('안 산 상점 말 선택 거부', (await http('/api/me', { piece: { kind: 'preset', id: 'throne' } }, cookies[1], 'PATCH')).status === 400);
   ok('코인 부족하면 구매 거부', (await http('/api/shop/buy', { kind: 'pet', id: 'chick' }, cookies[1])).status === 400);
   ok('없는 상품 거부', (await http('/api/shop/buy', { kind: 'pet', id: 'nope' }, cookies[1])).status === 400);
   ok('안 가진 펫 장착 거부', (await http('/api/me', { pet: 'chick' }, cookies[1], 'PATCH')).status === 400);
@@ -84,10 +85,10 @@ async function main() {
   ok('없는 아이디 거부', (await http('/api/admin/coins', { username: 'nobody_xyz', amount: 1 }, admCookie)).status === 404);
   ok('가진 것보다 많이 회수 거부', (await http('/api/admin/coins', { username: users[1], amount: -999999 }, admCookie)).status === 400);
   const bought = await http('/api/shop/buy', { kind: 'pet', id: 'chick' }, cookies[1]);
-  ok('받은 코인으로 펫 구매·장착', bought.status === 200 && bought.data.user.coins === 4850 && bought.data.user.pet === 'chick', JSON.stringify(bought.data));
+  ok('받은 코인으로 펫 구매·장착', bought.status === 200 && bought.data.user.coins === 4800 && bought.data.user.pet === 'chick', JSON.stringify(bought.data));
   ok('같은 펫 중복 구매 거부', (await http('/api/shop/buy', { kind: 'pet', id: 'chick' }, cookies[1])).status === 400);
-  const bp = await http('/api/shop/buy', { kind: 'piece', id: 'shark' }, cookies[1]);
-  ok('상점 말 구매 후 선택됨', bp.status === 200 && bp.data.user.piece.id === 'shark');
+  const bp = await http('/api/shop/buy', { kind: 'piece', id: 'samurai' }, cookies[1]);
+  ok('상점 말 구매 후 선택됨', bp.status === 200 && bp.data.user.piece.id === 'samurai');
   // 커스텀 말 (32x32 PNG 생성)
   const png = makePng(32, 32);
   const cp = await http('/api/me/custom-piece', { image: `data:image/png;base64,${png.toString('base64')}` }, cookies[1], 'PUT');

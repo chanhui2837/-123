@@ -222,6 +222,7 @@ export default function Rules() {
                     </span>
                   </div>
                   <div className="text-xs text-white/70">{SKILLS[p.id]?.desc}</div>
+                  {SKILLS[p.id]?.cons && <div className="text-xs text-rose-300">👎 {SKILLS[p.id].cons}</div>}
                 </div>
               </div>
             ))}
@@ -298,7 +299,7 @@ export default function Rules() {
                 <GradeBadge key={g} grade={g} />
               ))}
             </div>
-            등급은 드문 정도·가격·능력에 맞춰 정해져요. 높은 등급일수록 비싸고 능력이 조금 더 좋거나 여러 개지만, 게임이 무너지지 않게 적당한 선으로 맞췄어요. 기본 말 43종은 {GRADES.common.name} 등급(무료), 상점 말 {Object.keys(SHOP_PIECES).length}종은 {GRADES.rare.name}~{GRADES.transcendent.name}이에요.
+            등급은 드문 정도·가격·능력에 맞춰 정해져요. 등급마다 상점 말 5종, 펫 5종이 있어요. 비쌀수록 능력이 세지만 그만큼 불이익(무인도 벌금, 통행료 증가, 월급 감소 등)도 커져서, 불이익 조건이 걸리면 크게 손해 볼 수 있어요. 불이익 벌금은 가진 현금 안에서만 내요. 기본 말은 {GRADES.common.name} 등급(무료), 상점 말 {Object.keys(SHOP_PIECES).length}종은 {GRADES.rare.name}~{GRADES.transcendent.name}이에요. 동물은 말이 아니라 펫이에요.
           </div>
           <div className="panel p-4">
             <div className="mb-2 font-display text-xl text-gold-300">🐾 펫 (일반·스페셜 모두 작동)</div>
@@ -311,6 +312,7 @@ export default function Rules() {
                       {pt.name} <GradeBadge grade={pt.grade} /> <span className="text-gold-200">🪙{pt.price.toLocaleString()}</span>
                     </div>
                     <div className="text-white/60">{pt.desc}</div>
+                    <div className="text-rose-300">👎 {pt.cons}</div>
                   </div>
                 </div>
               ))}

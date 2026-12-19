@@ -150,6 +150,7 @@ export default function Profile() {
                         {pt.name} <GradeBadge grade={pt.grade} />
                       </div>
                       <div className="truncate text-[11px] text-white/60">{pt.desc}</div>
+                      <div className="truncate text-[11px] text-rose-300">👎 {pt.cons}</div>
                     </div>
                     <span className="text-xs">{me.pet === pt.id ? '✔ 장착' : '장착'}</span>
                   </button>
@@ -199,6 +200,7 @@ export default function Profile() {
           <div className="mb-4 rounded-xl border border-fuchsia-400/30 bg-fuchsia-500/10 p-3 text-sm">
             <b className="text-fuchsia-200">✨ 지금 고른 말의 스킬 (스페셜 모드 전용): {(selected === 'custom' ? CUSTOM_SKILL : SKILLS[selected])?.name}</b>
             <div className="text-white/70">{(selected === 'custom' ? CUSTOM_SKILL : SKILLS[selected])?.desc}</div>
+            {selected !== 'custom' && SKILLS[selected]?.cons && <div className="text-rose-300">👎 {SKILLS[selected].cons}</div>}
           </div>
           <div className="mb-5 rounded-2xl border border-rose-400/30 bg-gradient-to-r from-rose-500/20 to-violet-500/10 p-4">
             <div className="flex flex-wrap items-center gap-4">

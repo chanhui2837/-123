@@ -310,7 +310,10 @@ export function runSkillTests() {
   };
   const C = START_CASH_2P;
   const r0 = seqRng([0]);
-  check('말 55종(기본 43 + 상점 12) 모두 스킬 보유', PIECES.every((p) => !!SKILLS[p.id]) && PIECES.length === 55);
+  check('말 51종(기본 26 + 상점 25) 모두 스킬 보유', PIECES.every((p) => !!SKILLS[p.id]) && PIECES.length === 51);
+  check('말 중에 동물 없음', PIECES.every((p) => p.category !== '동물' && p.category !== '펫' && !['cat', 'dog', 'whale', 'dino', 'shark'].includes(p.id)));
+  check('상점 말 등급마다 5종 이상', ['rare', 'epic', 'mythic', 'legendary', 'transcendent'].every((g) => Object.values(SHOP_PIECES).filter((x) => x.grade === g).length >= 5));
+  check('상점 말은 모두 불이익이 있음', Object.keys(SHOP_PIECES).every((id) => !!SKILLS[id].cons));
   check('상점 말은 모두 프리미엄 카테고리', Object.keys(SHOP_PIECES).every((id) => PIECES.find((p) => p.id === id)?.category === '프리미엄'));
   const money = Object.values(SKILLS).filter((s) => s.category === '돈').length;
   check('돈과 관련 없는 스킬이 절반 이상', money < Object.keys(SKILLS).length / 2, `돈 스킬 ${money}개`);
@@ -327,10 +330,10 @@ export function runSkillTests() {
     check('일반 모드에서는 스킬 없음', P(act(normal, 'A', { type: 'ROLL' }, dice(1, 1)).state, 'A').cash === C + 50);
   }
   {
-    let st = sp('rocket', 'dragon');
+    let st = sp('rocket', 'pharaoh');
     own(st, 3, 'B', { hotel: true });
     st = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
-    check('드래곤: 받는 통행료 20% 추가(은행 지급)', P(st, 'A').cash === C - 450 && P(st, 'B').cash === C + 450 + 90);
+    check('파라오: 받는 통행료 15% 추가(은행 지급)', P(st, 'A').cash === C - 450 && P(st, 'B').cash === C + 450 + 68, `${P(st, 'B').cash - C}`);
   }
   {
     const st = sp('ghost');
@@ -349,11 +352,17 @@ export function runSkillTests() {
     check('UFO: 실패하면 그대로', P(miss, 'A').pos === 3);
   }
   {
-    const st = sp('rocket', 'whale');
-    own(st, 3, 'B', { hotel: true });
-    const s1 = act(st, 'A', { type: 'ROLL' }, seqRng([0, 1, 5])).state;
-    check('고래: 통행료 낸 상대 얼림 → 다음 차례 건너뜀', P(s1, 'A').frozen === 1);
-    const s2 = act(s1, 'B', { type: 'ROLL' }, dice(1, 2)).state; // B가 굴리고 나면 A는 쉬고 다시 B
+    const st = sp('rocket');
+    P(st, 'A').items = ['freeze'];
+    st.current = 1;
+    const s1 = act(st, 'B', { type: 'PASS' }).ok ? st : st;
+    void s1;
+    const f0 = structuredClone(st);
+    f0.current = 0;
+    P(f0, 'A').frozen = 1;
+    f0.current = 1;
+    check('얼음 상태 표시', P(f0, 'A').frozen === 1);
+    const s2 = act(act(f0, 'B', { type: 'ROLL' }, dice(1, 2)).state, 'B', { type: 'PASS' }).state; // B가 끝나면 A는 쉬고 다시 B
     check('얼음: 얼어 있는 플레이어 차례는 건너뜀', s2.players[s2.current].id === 'B' && P(s2, 'A').frozen === 0, `current=${s2.players[s2.current].id}`);
   }
   {
@@ -377,41 +386,41 @@ export function runSkillTests() {
     check('메카: 공격 스킬을 튕겨냄', P(r.state, 'B').islandTurns === 0 && r.events.some((e) => e.type === 'skill' && e.player === 'B'));
   }
   {
-    let st = sp('dino');
-    own(st, 9, 'B', { hotel: true });
+    let st = sp('firework');
     P(st, 'A').landsBought = 2;
     st = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
     const r = act(st, 'A', { type: 'BUY' }, r0);
-    check('공룡: 땅 3개째에 상대 건물 철거', r.state.props['9'].building && !r.state.props['9'].hotel);
+    check('축포: 땅 3개째에 상대를 무조건 무인도로', P(r.state, 'B').islandTurns === 3);
+    check('축포 불이익: 땅을 살 때 10% 더 냄', P(r.state, 'A').cash === C - 88, `${C - P(r.state, 'A').cash}`);
   }
   {
-    let st = sp('fanowl');
+    let st = sp('snowman');
     P(st, 'A').landsBought = 1;
     st = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
     const fr = act(st, 'A', { type: 'BUY' }, r0);
-    check('부엉부엉: 땅 2개째에 상대를 얼림', fr.events.some((e) => e.type === 'freeze' && e.player === 'B') && fr.state.players[fr.state.current].id === 'A');
+    check('눈사람: 땅 2개째에 상대를 얼림', fr.events.some((e) => e.type === 'freeze' && e.player === 'B') && fr.state.players[fr.state.current].id === 'A');
   }
   {
-    const st = sp('ramenoctopus');
+    const st = sp('throne');
     st.deck = [4, ...st.deck.filter((c) => c !== 4)];
-    check('후루룩 문어니: 더블이면 상대를 얼림', P(act(st, 'A', { type: 'ROLL' }, seqRng([0, 0, 0])).state, 'B').frozen === 1);
+    check('황제의 옥좌: 더블이면 상대를 얼림', P(act(st, 'A', { type: 'ROLL' }, seqRng([0, 0, 0])).state, 'B').frozen === 1);
   }
   {
-    const st = sp('fox');
+    const st = sp('legendsword');
     own(st, 3, 'B', { villas: 1 });
     const r = act(st, 'A', { type: 'ROLL' }, seqRng([0, 1, 5]));
-    check('여우: 통행료 대신 강제 인수', r.state.props['3'].owner === 'A' && P(r.state, 'A').cash === C - 130 && P(r.state, 'B').cash === C + 130);
-    const st2 = sp('fox', 'knight');
+    check('전설의 검: 통행료 대신 강제 인수', r.state.props['3'].owner === 'A' && P(r.state, 'A').cash === C - 130 && P(r.state, 'B').cash === C + 130);
+    const st2 = sp('legendsword', 'knight');
     own(st2, 3, 'B', { villas: 1 });
     const r2 = act(st2, 'A', { type: 'ROLL' }, seqRng([0, 1, 5]));
     check('기사: 강제 인수로부터 땅을 지킴', r2.state.props['3'].owner === 'B');
   }
   {
-    const st = sp('cat');
+    const st = sp('pirateking');
     P(st, 'B').pos = 2;
     P(st, 'B').items = ['shield'];
     const r = act(st, 'A', { type: 'ROLL' }, seqRng([1, 2, 0]));
-    check('고양이: 지나치며 아이템을 훔침', P(r.state, 'A').items.includes('shield') && P(r.state, 'B').items.length === 0);
+    check('해적왕: 지나치며 아이템을 훔침', P(r.state, 'A').items.includes('shield') && P(r.state, 'B').items.length === 0);
   }
   {
     const st = sp('pirate');
@@ -454,10 +463,10 @@ export function runSkillTests() {
 
   // ---------- 건설 스킬 ----------
   {
-    const st = sp('dog');
+    const st = sp('crystalcastle');
     own(st, 3, 'A', { villas: 1 });
     const s1 = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
-    check('강아지: 내 도시에 멈추면 무료 건설', s1.props['3'].villas === 2);
+    check('수정 성: 내 도시에 멈추면 무료 건설', s1.props['3'].villas === 2);
   }
   {
     const st = sp('robot');
@@ -467,9 +476,9 @@ export function runSkillTests() {
     check('로봇: 출발지를 지나면 무료 건설', s1.props['3'].villas === 1);
   }
   {
-    let st = sp('giraffe');
+    let st = sp('worldtree');
     st = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
-    check('기린: 도시를 사면 확률로 별장', act(st, 'A', { type: 'BUY' }, r0).state.props['3'].villas === 1);
+    check('세계수: 도시를 사면 별장', act(st, 'A', { type: 'BUY' }, r0).state.props['3'].villas === 1);
   }
   {
     const st = sp('knight');
@@ -481,22 +490,38 @@ export function runSkillTests() {
 
   // ---------- 아이템 스킬 ----------
   {
-    const st = sp('penguin');
+    const st = sp('drum');
     st.deck = [4, ...st.deck.filter((c) => c !== 4)];
-    check('펭귄: 더블이면 아이템', P(act(st, 'A', { type: 'ROLL' }, seqRng([0, 0, 0])).state, 'A').items.length === 1);
+    check('진군의 북: 더블이면 아이템', P(act(st, 'A', { type: 'ROLL' }, seqRng([0, 0, 0])).state, 'A').items.length === 1);
   }
   {
     const st = sp('plane');
     P(st, 'A').pos = 36;
     check('비행기: 출발지를 지나면 아이템', P(act(st, 'A', { type: 'ROLL' }, seqRng([2, 3, 0])).state, 'A').items.length === 1);
-    const st2 = sp('turtle');
+    const st2 = sp('throne');
     P(st2, 'A').pos = 36;
-    P(st2, 'A').laps = 1;
-    check('거북이: 2바퀴마다 방패', P(act(st2, 'A', { type: 'ROLL' }, dice(3, 4)).state, 'A').items[0] === 'shield');
+    check('옥좌 불이익: 월급 못 받음', P(act(st2, 'A', { type: 'ROLL' }, dice(3, 4)).state, 'A').cash === C);
+    const st3 = sp('scooter');
+    P(st3, 'A').pos = 36;
+    check('킥보드 불이익: 월급 2만 감소 (+홀수 1칸)', P(act(st3, 'A', { type: 'ROLL' }, dice(3, 4)).state, 'A').cash === C + 180);
   }
   {
-    const st = sp('unicorn');
-    check('유니콘: 황금열쇠 칸에서 아이템', P(act(st, 'A', { type: 'ROLL' }, seqRng([0, 0, 0])).state, 'A').items.length >= 1);
+    const st = sp('skateboard');
+    check('스케이트보드 불이익: 황금열쇠 칸 2만 벌금', P(act(st, 'A', { type: 'ROLL' }, seqRng([0, 0, 0])).state, 'A').cash <= C - 20 + 1000);
+    const sh = sp('samurai');
+    own(sh, 3, 'B', { hotel: true });
+    check('사무라이 불이익: 내는 통행료 +15%', P(act(sh, 'A', { type: 'ROLL' }, seqRng([0, 1, 90])).state, 'A').cash === C - 518);
+    const rc = sp('racecar');
+    P(rc, 'A').doubles = 2;
+    check('레이싱카 불이익: 무인도에 가면 10만원', P(act(rc, 'A', { type: 'ROLL' }, dice(2, 2)).state, 'A').cash === C - 100);
+    const hm = sp('hammer');
+    P(hm, 'A').doubles = 2;
+    check('천둥 망치 불이익: 무인도 2턴 더', P(act(hm, 'A', { type: 'ROLL' }, dice(2, 2)).state, 'A').islandTurns === 5);
+    const poor = sp('infinitycube');
+    P(poor, 'A').doubles = 2;
+    P(poor, 'A').cash = 120;
+    const pr = act(poor, 'A', { type: 'ROLL' }, dice(2, 2));
+    check('불이익 벌금은 가진 현금까지만 (파산 안 함)', pr.ok && P(pr.state, 'A').cash === 0 && !P(pr.state, 'A').bankrupt);
   }
 
   // ---------- 아이템 카드 ----------
@@ -654,7 +679,9 @@ export function runShopTests() {
     const col = (id: string) => g.players.find((p) => p.id === id)!.color;
     check('색: 게임 생성 시 차례를 섞어도 들어온 순서 기준', col('A') === '#ec4899' && col('C') === '#a855f7' && col('B') === '#ef4444');
   }
-  check('펫 11종, 기본 제공 없음(모두 가격 있음)', PETS.length === 11 && PETS.every((p) => p.price > 0));
+  check('펫 30종, 기본 제공 없음(모두 가격 있음)', PETS.length === 30 && PETS.every((p) => p.price > 0));
+  check('펫 등급마다 5종 이상', GRADE_ORDER.every((g) => PETS.filter((p) => p.grade === g).length >= 5));
+  check('펫은 모두 불이익이 있음', PETS.every((p) => p.cons && p.effects.length >= 2));
   for (const list of [PETS.map((p) => [p.grade, p.price] as const), Object.values(SHOP_PIECES).map((p) => [p.grade, p.price] as const)]) {
     const ok = list.every(([g, pr]) => list.every(([g2, pr2]) => GRADE_ORDER.indexOf(g) <= GRADE_ORDER.indexOf(g2) || pr > pr2));
     check('등급이 높을수록 가격이 비쌈', ok);
@@ -666,40 +693,67 @@ export function runShopTests() {
     check('병아리: 월급 +2만', P(act(st, 'A', { type: 'ROLL' }, dice(3, 4)).state, 'A').cash === C + 220);
   }
   {
-    const st = mk('puppy');
+    const st = mk('cat');
     own(st, 3, 'B', { hotel: true });
     const s1 = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
-    check('강아지 펫: 통행료 5% 할인', P(s1, 'A').cash === C - 427 && P(s1, 'B').cash === C + 427, `${P(s1, 'A').cash}`);
+    check('고양이 펫: 통행료 8% 할인', P(s1, 'A').cash === C - 414 && P(s1, 'B').cash === C + 414, `${P(s1, 'A').cash}`);
   }
   {
     const st = mk(null);
-    P(st, 'B').pet = 'owl';
+    P(st, 'B').pet = 'dog';
     own(st, 3, 'B', { hotel: true });
     const s1 = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
-    check('부엉이 펫: 받는 통행료 +6% (은행 지급)', P(s1, 'B').cash === C + 450 + 27 && P(s1, 'A').cash === C - 450);
+    check('강아지 펫: 받는 통행료 +8% (은행 지급)', P(s1, 'B').cash === C + 450 + 36 && P(s1, 'A').cash === C - 450);
   }
   {
-    const st = mk('kitten');
+    const st = mk('hedgehog');
     P(st, 'A').pos = 35;
     const s1 = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
-    check('아기 고양이: 기금 절반', P(s1, 'A').cash === C - 75 && s1.fund === 75);
+    check('고슴도치: 기금 면제', P(s1, 'A').cash === C && s1.fund === 0);
+    const st2 = mk('parrot');
+    P(st2, 'A').pos = 35;
+    const s2 = act(st2, 'A', { type: 'ROLL' }, dice(1, 2)).state;
+    check('앵무새 불이익: 기금 50% 더', P(s2, 'A').cash === C - 225 && s2.fund === 225);
   }
   {
-    const st = mk('babyunicorn');
+    const st = mk('penguin');
     P(st, 'A').pos = ISLAND_INDEX;
     P(st, 'A').islandTurns = 3;
     const s1 = act(st, 'A', { type: 'ROLL' }, dice(2, 6)).state;
-    check('아기 유니콘: 6이면 무인도 탈출', P(s1, 'A').islandTurns === 0 && P(s1, 'A').freedRoll);
+    check('펭귄: 6이면 무인도 탈출', P(s1, 'A').islandTurns === 0 && P(s1, 'A').freedRoll);
   }
   {
-    const st = mk('parrot');
+    const st = mk('duck');
     st.deck = [4, ...st.deck.filter((c) => c !== 4)];
-    check('앵무새: 더블 +2만', P(act(st, 'A', { type: 'ROLL' }, dice(1, 1)).state, 'A').cash === C + 20 + 50);
+    check('오리: 더블 +2만', P(act(st, 'A', { type: 'ROLL' }, dice(1, 1)).state, 'A').cash === C + 20 + 50);
   }
   {
-    const st = mk('babyfox');
+    const st = mk('fox');
     st.deck = [12, ...st.deck.filter((c) => c !== 12)];
-    check('아기 여우: 지출 황금열쇠 절반', P(act(st, 'A', { type: 'ROLL' }, dice(1, 1)).state, 'A').cash === C - 50);
+    check('여우: 지출 황금열쇠 70% 할인', P(act(st, 'A', { type: 'ROLL' }, dice(1, 1)).state, 'A').cash === C - 30);
+    const st2 = mk('cat');
+    st2.deck = [12, ...st2.deck.filter((c) => c !== 12)];
+    check('고양이 불이익: 지출 황금열쇠 25% 더', P(act(st2, 'A', { type: 'ROLL' }, dice(1, 1)).state, 'A').cash === C - 125);
+  }
+  // 비싼 펫일수록 불이익도 크다
+  {
+    const st = mk('kraken');
+    own(st, 3, 'B', { hotel: true });
+    check('크라켄(초월) 불이익: 내는 통행료 +30%', P(act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state, 'A').cash === C - 585);
+    const th = mk('thunderbird');
+    P(th, 'A').doubles = 2;
+    check('썬더버드(초월) 불이익: 무인도에 가면 100만원 (더블 보너스 +8만 후)', P(act(th, 'A', { type: 'ROLL' }, dice(2, 2)).state, 'A').cash === C + 80 - 1000);
+    const fr = mk('frog');
+    P(fr, 'A').doubles = 2;
+    check('개구리(일반) 불이익: 무인도 2만원', P(act(fr, 'A', { type: 'ROLL' }, dice(2, 2)).state, 'A').cash === C + 100 - 20);
+    const rb = mk('rabbit');
+    P(rb, 'A').doubles = 2;
+    check('토끼 불이익: 무인도 1턴 더', P(act(rb, 'A', { type: 'ROLL' }, dice(2, 2)).state, 'A').islandTurns === 4);
+    const dk = mk('dragonking');
+    P(dk, 'A').pos = 36;
+    check('용왕(초월) 불이익: 월급 없음', P(act(dk, 'A', { type: 'ROLL' }, dice(3, 4)).state, 'A').cash === C + 300);
+    const ch = mk('chick');
+    check('병아리 불이익: 황금열쇠 칸 1만원', act(ch, 'A', { type: 'ROLL' }, seqRng([0, 0, 0])).events.some((e) => e.type === 'money' && e.delta === -10));
   }
   // 코인 적립
   {

@@ -28,6 +28,8 @@ import {
 import { GameManager, publicState } from './games.js';
 import { PartyManager, petFor, pieceRefFor } from './parties.js';
 import { isColorId } from '../shared/colors.js';
+import { migrateShop } from './migrate.js';
+
 import { SHOP_PIECES, WELCOME_COINS, canUsePiece, petById, tierOf } from '../shared/shop.js';
 import { PIECE_IDS } from '../shared/pieces.js';
 import type { BotLevel } from '../shared/types.js';
@@ -141,6 +143,12 @@ async function main() {
     // 상점 기능 이전에 가입한 계정: 환영 코인 지급
     if (u.coins === undefined) {
       await repo.updateUser(u._id, { coins: WELCOME_COINS, trophies: 0, ownedPieces: [], ownedPets: [], pet: null });
+      u = (await repo.findUser(u._id))!;
+    }
+    // 동물 말이 펫으로 바뀐 것 반영: 산 동물 말은 같은 펫으로, 예전 펫 id는 새 펫으로
+    const mig = migrateShop(u);
+    if (mig) {
+      await repo.updateUser(u._id, mig);
       u = (await repo.findUser(u._id))!;
     }
     res.json({ user: publicUser(u), db: repo.mode });

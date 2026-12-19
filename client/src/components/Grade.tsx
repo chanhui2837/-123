@@ -1,4 +1,5 @@
 import { GRADES, type Grade, type PetDef } from '@shared/shop';
+import { petArt } from '@shared/pieces';
 
 export function GradeBadge({ grade, className = '' }: { grade: Grade; className?: string }) {
   const g = GRADES[grade];
@@ -29,7 +30,11 @@ export function PetView({ pet, size = 40 }: { pet: PetDef; size?: number }) {
       className="grid shrink-0 place-items-center rounded-full"
       style={{ width: size, height: size, fontSize: size * 0.6, background: `radial-gradient(circle, ${g.color}55, ${g.color}11 70%)`, border: `2px solid ${g.color}aa` }}
     >
-      {pet.emoji}
+      {petArt(pet.id) ? (
+        <svg viewBox="0 0 64 64" width={size * 0.82} height={size * 0.82} style={{ overflow: 'visible' }} dangerouslySetInnerHTML={{ __html: petArt(pet.id)!.svg }} />
+      ) : (
+        pet.emoji
+      )}
     </div>
   );
 }
