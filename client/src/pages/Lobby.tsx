@@ -8,6 +8,7 @@ import { sound } from '../sound';
 import { formatMoney } from '@shared/board';
 import { tierOf } from '@shared/shop';
 import { colorHex } from '@shared/colors';
+import { AdminCoins } from '../components/AdminCoins';
 
 interface ResumeGame {
   id: string;
@@ -70,6 +71,7 @@ export default function Lobby() {
   const [modal, setModal] = useState<null | 'create' | 'join' | 'bot' | 'resume'>(null);
   const [inParty, setInParty] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
 
   const loadGames = useCallback(() => api<{ games: ResumeGame[] }>('/api/me/games').then((r) => setGames(r.games)).catch(() => setGames([])), []);
   const loadFriends = useCallback(() => api<{ friends: Friend[] }>('/api/friends').then((r) => setFriends(r.friends)).catch(() => {}), []);
@@ -128,12 +130,14 @@ export default function Lobby() {
   }
 
   const s = me.stats;
+  // 관리자 코인 지급 창
   // 설정에서 고른 내 색 (자동이면 금색)
   const myColor = colorHex(me.settings?.color) ?? '#f5b81c';
   const pieceRef = me.piece.kind === 'custom' ? { kind: 'custom' as const, userId: me.id, rev: me.customRev } : me.piece;
 
   return (
     <div className="app-bg stars min-h-full">
+      <AdminCoins open={adminOpen} onClose={() => setAdminOpen(false)} />
       <div className="mx-auto max-w-6xl px-4 pb-16 pt-4">
         {/* 상단 바 */}
         <div className="panel mb-5 flex flex-wrap items-center gap-3 p-3 sm:p-4">
@@ -158,6 +162,11 @@ export default function Lobby() {
             </button>
           </div>
           <div className="ml-auto flex gap-2">
+            {me.isAdmin && (
+              <button className="rounded-xl border border-rose-400/50 bg-rose-500/20 px-3 py-2 text-sm font-bold text-rose-100" onClick={() => setAdminOpen(true)}>
+                🛠️ 관리자
+              </button>
+            )}
             <button className="btn-ghost px-3 py-2 text-sm" onClick={() => go({ name: 'rules' })}>
               📖 <span className="hidden sm:inline">게임 방법</span>
             </button>

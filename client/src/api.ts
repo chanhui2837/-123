@@ -27,6 +27,7 @@ export interface Me {
   ownedPieces: string[];
   ownedPets: string[];
   pet: string | null;
+  isAdmin?: boolean;
   createdAt: string;
 }
 

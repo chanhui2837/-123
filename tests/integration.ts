@@ -72,6 +72,22 @@ async function main() {
   ok('없는 상품 거부', (await http('/api/shop/buy', { kind: 'pet', id: 'nope' }, cookies[1])).status === 400);
   ok('안 가진 펫 장착 거부', (await http('/api/me', { pet: 'chick' }, cookies[1], 'PATCH')).status === 400);
   ok('랭킹 조회', Array.isArray((await http('/api/leaderboard')).data.players));
+  // ---------- 관리자 코인 ----------
+  ok('일반 유저는 코인 지급 불가', (await http('/api/admin/coins', { username: users[1], amount: 500 }, cookies[0])).status === 403);
+  const adm = await http('/api/auth/register', { username: 'chanhui2837', password: 'pass1234', nickname: '관리자' });
+  const admCookie = adm.cookie ?? (await http('/api/auth/login', { username: 'chanhui2837', password: 'pass1234' })).cookie;
+  ok('관리자 표시', (await http('/api/me', undefined, admCookie)).data.user?.isAdmin === true);
+  const gift = await http('/api/admin/coins', { username: users[1], amount: 5000 }, admCookie);
+  ok('관리자 → 다른 사람 코인 지급', gift.status === 200 && gift.data.target.coins === 5100, JSON.stringify(gift.data));
+  const self = await http('/api/admin/coins', { username: 'chanhui2837', amount: 1000000 }, admCookie);
+  ok('관리자 → 나에게 지급', self.status === 200 && self.data.user?.coins === 1000100);
+  ok('없는 아이디 거부', (await http('/api/admin/coins', { username: 'nobody_xyz', amount: 1 }, admCookie)).status === 404);
+  ok('가진 것보다 많이 회수 거부', (await http('/api/admin/coins', { username: users[1], amount: -999999 }, admCookie)).status === 400);
+  const bought = await http('/api/shop/buy', { kind: 'pet', id: 'chick' }, cookies[1]);
+  ok('받은 코인으로 펫 구매·장착', bought.status === 200 && bought.data.user.coins === 4850 && bought.data.user.pet === 'chick', JSON.stringify(bought.data));
+  ok('같은 펫 중복 구매 거부', (await http('/api/shop/buy', { kind: 'pet', id: 'chick' }, cookies[1])).status === 400);
+  const bp = await http('/api/shop/buy', { kind: 'piece', id: 'shark' }, cookies[1]);
+  ok('상점 말 구매 후 선택됨', bp.status === 200 && bp.data.user.piece.id === 'shark');
   // 커스텀 말 (32x32 PNG 생성)
   const png = makePng(32, 32);
   const cp = await http('/api/me/custom-piece', { image: `data:image/png;base64,${png.toString('base64')}` }, cookies[1], 'PUT');

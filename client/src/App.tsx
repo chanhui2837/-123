@@ -17,7 +17,7 @@ import Shop from './pages/Shop';
 import Ranking from './pages/Ranking';
 
 export default function App() {
-  const { me, route, go, connected, dbMode } = useApp();
+  const { me, route, go, connected, dbMode, refreshMe } = useApp();
   const toast = useToast();
 
   // 전역 소켓 이벤트: 초대, 파티 시작, 강퇴
@@ -44,15 +44,22 @@ export default function App() {
       toast({ kind: 'error', text: `「${d.name}」 파티에서 내보내졌습니다.` });
       go({ name: 'lobby' }, true);
     };
+    const onCoins = (d: { coins: number; by: string; amount: number }) => {
+      sound.play('coin');
+      refreshMe().catch(() => {});
+      toast({ kind: d.amount > 0 ? 'success' : 'info', text: d.amount > 0 ? `🪙 ${d.by}님(관리자)이 코인 ${d.amount.toLocaleString()}개를 줬어요!` : `🪙 관리자가 코인 ${(-d.amount).toLocaleString()}개를 회수했어요.` });
+    };
+    s.on('coins', onCoins);
     s.on('invite', onInvite);
     s.on('party:started', onStarted);
     s.on('party:kicked', onKicked);
     return () => {
+      s.off('coins', onCoins);
       s.off('invite', onInvite);
       s.off('party:started', onStarted);
       s.off('party:kicked', onKicked);
     };
-  }, [me?.id, go, toast]);
+  }, [me?.id, go, toast, refreshMe]);
 
   // 배경음악 트랙
   useEffect(() => {

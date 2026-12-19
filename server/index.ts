@@ -13,6 +13,7 @@ import {
   USERNAME_RE,
   checkPassword,
   hashPassword,
+  isAdmin,
   newUser,
   parseCookie,
   publicUser,
@@ -146,6 +147,23 @@ async function main() {
   }));
 
   // ---------------- 상점 ----------------
+  // ---------------- 관리자: 코인 지급 ----------------
+  app.post('/api/admin/coins', auth, wrap(async (req, res) => {
+    const admin = me(req);
+    if (!isAdmin(admin)) return res.status(403).json({ error: '관리자만 할 수 있어요.' });
+    const username = String(req.body?.username ?? '').trim().toLowerCase().replace(/^@/, '');
+    const amount = Math.floor(Number(req.body?.amount));
+    if (!Number.isFinite(amount) || amount === 0 || Math.abs(amount) > 1_000_000_000) return res.status(400).json({ error: '코인 수를 1 ~ 10억 사이로 입력해 주세요. (빼려면 음수)' });
+    const target = username ? await repo.findUserByUsername(username) : admin;
+    if (!target) return res.status(404).json({ error: `'${username}' 아이디를 가진 사람이 없어요.` });
+    if (amount < 0 && (target.coins ?? 0) + amount < 0) return res.status(400).json({ error: `그 사람은 코인이 ${target.coins ?? 0}개뿐이라 그만큼 뺄 수 없어요.` });
+    await repo.addRewards(target._id, amount, 0);
+    const fresh = (await repo.findUser(target._id))!;
+    console.log(`[admin] ${admin.username} → ${fresh.username} 코인 ${amount > 0 ? '+' : ''}${amount} (현재 ${fresh.coins})`);
+    if (fresh._id !== admin._id) io.to(`user:${fresh._id}`).emit('coins', { coins: fresh.coins, by: admin.nickname, amount });
+    res.json({ ok: true, target: { username: fresh.username, nickname: fresh.nickname, coins: fresh.coins }, user: fresh._id === admin._id ? publicUser(fresh) : undefined });
+  }));
+
   app.post('/api/shop/buy', auth, wrap(async (req, res) => {
     const u = me(req);
     const kind = req.body?.kind;

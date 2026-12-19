@@ -123,6 +123,7 @@ export function publicUser(u: UserDoc) {
   return {
     id: u._id,
     username: u.username,
+    isAdmin: isAdmin(u),
     nickname: u.nickname,
     avatar: u.avatar,
     piece: u.piece,
@@ -138,4 +139,15 @@ export function publicUser(u: UserDoc) {
     pet: u.pet ?? null,
     createdAt: u.createdAt,
   };
+}
+
+/** 관리자 아이디 (환경변수 ADMIN_USERNAMES, 쉼표 구분. 기본: chanhui2837) */
+export const ADMIN_USERNAMES = new Set(
+  (process.env.ADMIN_USERNAMES ?? 'chanhui2837')
+    .split(',')
+    .map((x) => x.trim().toLowerCase())
+    .filter(Boolean),
+);
+export function isAdmin(u: { username: string }) {
+  return ADMIN_USERNAMES.has(u.username.toLowerCase());
 }
