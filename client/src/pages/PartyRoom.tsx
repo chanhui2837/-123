@@ -7,6 +7,7 @@ import { PieceView, PresetSvg } from '../components/Piece';
 import { HalvesSelect, LEVEL_LABEL, ModeSelect, RoundSelect } from './Lobby';
 import { skillForPiece } from '@shared/skills';
 import { petById } from '@shared/shop';
+import { assignColors, colorHex, colorName } from '@shared/colors';
 import { sound } from '../sound';
 import type { PieceRef } from '@shared/types';
 
@@ -18,7 +19,7 @@ interface PartyView {
   hasPassword: boolean;
   maxPlayers: number;
   hostId: string;
-  members: { userId: string; nickname: string; avatar: string | null; piece: PieceRef; pet?: string | null; ready: boolean; online: boolean }[];
+  members: { userId: string; nickname: string; avatar: string | null; piece: PieceRef; pet?: string | null; color?: string | null; ready: boolean; online: boolean }[];
   bots: { id: string; level: string; name: string; piece: string }[];
   settings: { maxRounds: number; turnTimeoutSec: number; halves: boolean; special?: boolean };
   quick: boolean;
@@ -119,8 +120,11 @@ export default function PartyRoom() {
               {slots.map((_, i) => {
                 const m = party.members[i];
                 const b = !m ? party.bots[i - party.members.length] : undefined;
+                const colors = assignColors([...party.members.map((x) => x.color ?? null), ...party.bots.map(() => null)]);
+                const col = m || b ? colors[i] : undefined;
+                const changed = m && m.color && colorHex(m.color) !== col;
                 return (
-                  <motion.div key={m?.userId ?? b?.id ?? `empty${i}`} layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="panel flex items-center gap-3 p-4">
+                  <motion.div key={m?.userId ?? b?.id ?? `empty${i}`} layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="panel flex items-center gap-3 p-4" style={col ? { borderLeft: `5px solid ${col}` } : undefined}>
                     {m ? (
                       <>
                         <Avatar src={m.avatar} name={m.nickname} size={48} ring={m.ready ? '#34d399' : undefined} />
@@ -132,6 +136,10 @@ export default function PartyRoom() {
                           </div>
                           <div className={`text-sm font-bold ${!m.online ? 'text-amber-300' : m.ready ? 'text-emerald-300' : 'text-white/40'}`}>
                             {!m.online ? '연결 끊김…' : m.ready ? '✔ 준비 완료' : '준비 중'}
+                          </div>
+                          <div className="truncate text-xs" style={{ color: col }}>
+                            ● {colorName(col!)}
+                            {changed && <span className="text-white/50"> (원하는 {colorName(colorHex(m.color)!)}은 먼저 들어온 사람이 사용 중)</span>}
                           </div>
                           {party.settings.special && <div className="truncate text-xs text-fuchsia-200">✨ {skillForPiece(m.piece)?.name}</div>}
                           {petById(m.pet) && (
@@ -153,6 +161,9 @@ export default function PartyRoom() {
                         <div className="flex-1">
                           <div className="font-bold">{b.name}</div>
                           <div className="text-sm text-violet-300">AI · {LEVEL_LABEL[b.level]}</div>
+                          <div className="text-xs" style={{ color: col }}>
+                            ● {colorName(col!)}
+                          </div>
                           {party.settings.special && <div className="truncate text-xs text-fuchsia-200">✨ {skillForPiece({ kind: 'preset', id: b.piece })?.name}</div>}
                         </div>
                         <PresetSvg id={b.piece} size={44} />

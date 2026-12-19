@@ -10,6 +10,8 @@ export interface UserSettings {
   bgmOn: boolean;
   animSpeed: number; // 0.5 ~ 2
   showCustomPieces: boolean;
+  /** 게임 속 내 색 (null이면 자동) */
+  color?: string | null;
 }
 
 export interface UserDoc {
@@ -75,6 +77,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   bgmOn: true,
   animSpeed: 1,
   showCustomPieces: true,
+  color: null,
 };
 
 export interface Repo {

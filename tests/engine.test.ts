@@ -5,6 +5,7 @@ import { botDecide, botEvaluateLoan, botEvaluateTrade, botProposeTrade } from '.
 import { PIECES } from '../shared/pieces.js';
 import { SKILLS } from '../shared/skills.js';
 import { ITEMS } from '../shared/items.js';
+import { assignColors } from '../shared/colors.js';
 import { PETS, SHOP_PIECES, computeRewards, GRADE_ORDER } from '../shared/shop.js';
 
 let passed = 0;
@@ -629,6 +630,16 @@ export function runShopTests() {
     return st;
   };
   const C = START_CASH_2P;
+  // 플레이어 색
+  {
+    check('색: 원하는 색 그대로', assignColors(['purple', 'pink']).join() === '#a855f7,#ec4899');
+    check('색: 겹치면 늦게 들어온 사람이 바뀜', assignColors(['red', 'red']).join() === '#ef4444,#3b82f6');
+    check('색: 앞사람 미지정이어도 뒷사람 선택 존중', assignColors([null, 'red', null]).join() === '#3b82f6,#ef4444,#22c55e');
+    check('색: 미지정은 기본 순서', assignColors([null, null, null, null]).join() === '#ef4444,#3b82f6,#22c55e,#f59e0b');
+    const g = createGame('gc', ['A', 'B', 'C'].map((id, i) => ({ id, userId: id, name: id, isBot: false, piece: { kind: 'preset' as const, id: 'car' }, color: i === 2 ? 'purple' : 'pink' })), { maxRounds: 0, turnTimeoutSec: 60 }, 'party');
+    const col = (id: string) => g.players.find((p) => p.id === id)!.color;
+    check('색: 게임 생성 시 차례를 섞어도 들어온 순서 기준', col('A') === '#ec4899' && col('C') === '#a855f7' && col('B') === '#ef4444');
+  }
   check('펫 11종, 기본 제공 없음(모두 가격 있음)', PETS.length === 11 && PETS.every((p) => p.price > 0));
   for (const list of [PETS.map((p) => [p.grade, p.price] as const), Object.values(SHOP_PIECES).map((p) => [p.grade, p.price] as const)]) {
     const ok = list.every(([g, pr]) => list.every(([g2, pr2]) => GRADE_ORDER.indexOf(g) <= GRADE_ORDER.indexOf(g2) || pr > pr2));

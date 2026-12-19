@@ -37,6 +37,7 @@ import type {
 import { skillEffects, skillForPiece, type Punish, type SkillDef, type SkillEffect } from './skills.js';
 import { ITEMS, ITEM_SLOTS, drawItemId, type ItemId } from './items.js';
 import { PLAY_COINS, petById, type PetEffect } from './shop.js';
+import { assignColors } from './colors.js';
 
 export type Rng = (maxExclusive: number) => number;
 export const defaultRng: Rng = (n) => Math.floor(Math.random() * n);
@@ -53,6 +54,8 @@ export interface NewPlayer {
   piece: PieceRef;
   avatar?: string | null;
   pet?: string | null;
+  /** 설정에서 고른 색 id (겹치면 나중에 들어온 사람이 바뀜) */
+  color?: string | null;
 }
 
 function freshSpecial() {
@@ -78,11 +81,14 @@ export function createGame(
 ): GameState {
   if (players.length < 2 || players.length > 4) throw new Error('플레이어는 2~4명이어야 합니다.');
   const now = Date.now();
+  // 색은 들어온 순서(players 배열 순서) 기준으로 먼저 정한 뒤 차례를 섞는다
+  const colors = assignColors(players.map((p) => p.color));
+  const colorOf = new Map(players.map((p, i) => [p.id, colors[i]]));
   const order = shuffle(players, rng);
   const cash = players.length === 2 ? START_CASH_2P : START_CASH;
   const ps: PlayerState[] = order.map((p, i) => ({
     ...p,
-    color: PLAYER_COLORS[i],
+    color: colorOf.get(p.id) ?? PLAYER_COLORS[i],
     cash,
     pos: 0,
     islandTurns: 0,

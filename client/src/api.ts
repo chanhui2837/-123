@@ -8,6 +8,7 @@ export interface UserSettings {
   bgmOn: boolean;
   animSpeed: number;
   showCustomPieces: boolean;
+  color?: string | null;
 }
 
 export interface Me {

@@ -26,6 +26,7 @@ import {
 } from './auth.js';
 import { GameManager, publicState } from './games.js';
 import { PartyManager, petFor, pieceRefFor } from './parties.js';
+import { isColorId } from '../shared/colors.js';
 import { SHOP_PIECES, WELCOME_COINS, canUsePiece, petById, tierOf } from '../shared/shop.js';
 import { PIECE_IDS } from '../shared/pieces.js';
 import type { BotLevel } from '../shared/types.js';
@@ -233,6 +234,7 @@ async function main() {
         bgmOn: s.bgmOn !== false,
         animSpeed: clamp(s.animSpeed, 1, 0.5, 2),
         showCustomPieces: s.showCustomPieces !== false,
+        color: isColorId(s.color) ? s.color : null,
       };
     }
     if (b.tutorialDone !== undefined) set.tutorialDone = !!b.tutorialDone;
@@ -413,6 +415,7 @@ async function main() {
         m.avatar = u.avatar;
         m.piece = pieceRefFor(u);
         m.pet = petFor(u);
+        m.color = u.settings?.color ?? null;
       }
       io.to(`party:${p.id}`).emit('party:state', parties.view(p));
     }));
@@ -425,7 +428,7 @@ async function main() {
       const names = ['알파봇', '베타봇', '감마봇'];
       const pieces = ['robot', 'ufo', 'dragon'];
       const players: NewPlayer[] = [
-        { id: u._id, userId: u._id, name: u.nickname, isBot: false, piece: pieceRefFor(u), pet: petFor(u), avatar: u.avatar ? `/api/avatar/${u._id}` : null },
+        { id: u._id, userId: u._id, name: u.nickname, isBot: false, piece: pieceRefFor(u), pet: petFor(u), color: u.settings?.color ?? null, avatar: u.avatar ? `/api/avatar/${u._id}` : null },
         ...Array.from({ length: count }, (_, i) => {
           const lv: BotLevel = ['easy', 'normal', 'hard'].includes(levels[i]) ? levels[i] : 'normal';
           return { id: `bot-${i}-${Date.now().toString(36)}`, userId: null, name: names[i], isBot: true, botLevel: lv, piece: { kind: 'preset' as const, id: pieces[i] } };

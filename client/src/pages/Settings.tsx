@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, type Me, type UserSettings } from '../api';
+import { api, emit, type Me, type UserSettings } from '../api';
+import { COLOR_CHOICES } from '@shared/colors';
 import { useApp } from '../store';
 import { PageShell, Toggle, useToast } from '../components/ui';
 import { sound } from '../sound';
@@ -15,7 +16,10 @@ export function SettingsForm({ compact }: { compact?: boolean }) {
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
       api<{ user: Me }>('/api/me', { method: 'PATCH', body: { settings: s } })
-        .then((r) => setMe(r.user))
+        .then((r) => {
+          setMe(r.user);
+          emit('party:refresh').catch(() => {});
+        })
         .catch((e) => toast({ kind: 'error', text: `설정 저장 실패: ${e.message}` }));
     }, 500);
     return () => window.clearTimeout(timer.current);
@@ -63,6 +67,34 @@ export function SettingsForm({ compact }: { compact?: boolean }) {
               </button>
             ))}
           </div>
+        </div>
+        <div>
+          <div className="mb-1.5 text-sm font-medium">내 색</div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              className={`h-9 rounded-full px-3 text-xs font-bold ${!s.color ? 'bg-gold-500 text-ink-950' : 'bg-white/5'}`}
+              onClick={() => setS({ ...s, color: null })}
+            >
+              자동
+            </button>
+            {COLOR_CHOICES.map((c) => (
+              <button
+                key={c.id}
+                title={c.name}
+                onClick={() => {
+                  sound.play('click');
+                  setS({ ...s, color: c.id });
+                }}
+                className={`grid h-9 w-9 place-items-center rounded-full border-2 text-xs font-black text-ink-950 transition ${s.color === c.id ? 'scale-110 border-white' : 'border-transparent'}`}
+                style={{ background: c.hex, boxShadow: s.color === c.id ? `0 0 12px ${c.hex}` : undefined }}
+              >
+                {s.color === c.id ? '✔' : ''}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1.5 text-xs text-white/40">
+            게임에서 내 말 그림자·내 땅·프로필 테두리에 쓰이는 색이에요. 같은 색을 고른 사람끼리 만나면 <b>나중에 들어온 사람</b>이 남는 다른 색으로 바뀌어요. 새 게임부터 적용돼요.
+          </p>
         </div>
         <Toggle label="다른 플레이어가 그린 말 표시" value={s.showCustomPieces} onChange={(v) => setS({ ...s, showCustomPieces: v })} />
         <p className="text-xs text-white/40">끄면 다른 사람이 직접 그린 말 대신 기본 말(신사 모자)로 보입니다. 불쾌한 그림을 보고 싶지 않을 때 사용하세요.</p>
