@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, animate } from 'framer-motion';
 import { CARDS, GROUP_COLORS, GROUP_NAMES, QUICK_CHATS, TILES, formatMoney, SPACE_FEE, isProperty } from '@shared/board';
-import { buildCost, canBuildNow, effectiveToll, liquidationValue, ownedTiles, propertyValue, tollFor, totalAssets } from '@shared/engine';
+import { buildCostFor, skillOf, canBuildNow, effectiveToll, liquidationValue, ownedTiles, propertyValue, tollFor, totalAssets } from '@shared/engine';
 import type { CardCounts, ChatEntry, GameState, LogEntry, Ownership, PlayerState, Trade, TradeTerms } from '@shared/types';
 import { Avatar, Modal } from '../components/ui';
 import { PieceView } from '../components/Piece';
@@ -107,6 +107,11 @@ export function PlayerCard({
           {p.spaceTravel && <span className="rounded bg-indigo-500/40 px-1.5 py-0.5">🚀 우주여행</span>}
           {p.waiverCards > 0 && <span className="rounded bg-amber-500/30 px-1.5 py-0.5">🎟️ 우대권 {p.waiverCards}</span>}
           {p.escapeCards > 0 && <span className="rounded bg-emerald-500/30 px-1.5 py-0.5">📻 무전기</span>}
+          {skillOf(st, p) && (
+            <span className="rounded bg-fuchsia-500/30 px-1.5 py-0.5 text-fuchsia-100" title={skillOf(st, p)!.desc}>
+              ✨ {skillOf(st, p)!.name}
+            </span>
+          )}
           {p.loan && <span className="rounded bg-rose-500/30 px-1.5 py-0.5">💳 대출 {formatMoney(p.loan.amount)} ({p.loan.dueRound}R까지)</span>}
           {!p.isBot && !p.connected && !p.bankrupt && <span className="rounded bg-gray-500/40 px-1.5 py-0.5">연결 끊김</span>}
           {p.bankrupt && <span className="rounded bg-rose-600/60 px-1.5 py-0.5">파산</span>}
@@ -150,7 +155,7 @@ export function BuildButtons({ tile, st, meId, onBuild }: { tile: number; st: Ga
   return (
     <div className="flex flex-wrap gap-1.5">
       {(['villa', 'building', 'hotel'] as const).map((k) => {
-        const cost = buildCost(tile, o, k);
+        const cost = buildCostFor(st, me, tile, o, k);
         if (cost == null) return null;
         const after: Ownership = { ...o, villas: k === 'villa' ? o.villas + 1 : 0, building: k === 'building', hotel: k === 'hotel' };
         return (
@@ -578,6 +583,7 @@ const LOG_COLOR: Record<LogEntry['kind'], string> = {
   trade: 'text-fuchsia-200',
   danger: 'text-rose-300 font-bold',
   system: 'text-gold-300 font-bold',
+  skill: 'text-fuchsia-300 font-bold',
 };
 
 export function SideTabs({
@@ -757,6 +763,12 @@ export function PlayerDetail({ pid, st, onClose, onTile }: { pid: string | null;
               <div className="text-sm text-white/60">총자산 {formatMoney(totalAssets(st, p.id))} · 매각 가능 {formatMoney(liquidationValue(st, p.id))}</div>
             </div>
           </div>
+          {skillOf(st, p) && (
+            <div className="rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/10 p-3 text-sm">
+              <div className="font-bold text-fuchsia-200">✨ 스킬: {skillOf(st, p)!.name}</div>
+              <div className="text-white/70">{skillOf(st, p)!.desc}</div>
+            </div>
+          )}
           <div className="flex flex-wrap gap-1.5 text-xs">
             <span className="rounded bg-white/10 px-2 py-1">우대권 {p.waiverCards}</span>
             <span className="rounded bg-white/10 px-2 py-1">무전기 {p.escapeCards}</span>

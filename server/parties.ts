@@ -26,7 +26,7 @@ export interface Party {
   hostId: string;
   members: Member[];
   bots: { id: string; level: BotLevel; name: string; piece: string }[];
-  settings: { maxRounds: number; turnTimeoutSec: number; halves: boolean };
+  settings: { maxRounds: number; turnTimeoutSec: number; halves: boolean; special: boolean };
   createdAt: number;
   quick: boolean;
 }
@@ -84,6 +84,7 @@ export class PartyManager {
         maxPlayers: p.maxPlayers,
         host: p.members.find((m) => m.userId === p.hostId)?.nickname ?? '',
         maxRounds: p.settings.maxRounds,
+        special: p.settings.special,
       }));
   }
 
@@ -117,6 +118,7 @@ export class PartyManager {
         maxRounds: [0, 10, 15, 20, 30].includes(Number(opts?.maxRounds)) ? Number(opts.maxRounds) : 20,
         turnTimeoutSec: [30, 60, 90].includes(Number(opts?.turnTimeoutSec)) ? Number(opts.turnTimeoutSec) : 60,
         halves: opts?.halves !== false,
+        special: !!opts?.special,
       },
       createdAt: Date.now(),
       quick,
@@ -258,6 +260,7 @@ export class PartyManager {
     if (opts.maxRounds !== undefined && [0, 10, 15, 20, 30].includes(Number(opts.maxRounds))) p.settings.maxRounds = Number(opts.maxRounds);
     if (opts.turnTimeoutSec !== undefined && [30, 60, 90].includes(Number(opts.turnTimeoutSec))) p.settings.turnTimeoutSec = Number(opts.turnTimeoutSec);
     if (opts.halves !== undefined) p.settings.halves = !!opts.halves;
+    if (opts.special !== undefined) p.settings.special = !!opts.special;
     this.broadcast(p);
   }
 

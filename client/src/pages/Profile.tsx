@@ -5,6 +5,7 @@ import { useApp } from '../store';
 import { Avatar, PageShell, useToast } from '../components/ui';
 import { PieceView, PresetSvg } from '../components/Piece';
 import { PIECES } from '@shared/pieces';
+import { CUSTOM_SKILL, SKILLS } from '@shared/skills';
 import { sound } from '../sound';
 
 /** 이미지 파일을 정사각형으로 잘라 작은 크기로 변환 */
@@ -146,6 +147,10 @@ export default function Profile() {
             <div className="font-display text-2xl text-gold-300">게임 말 선택</div>
             <div className="text-sm text-white/50">{PIECES.length + 1}종</div>
           </div>
+          <div className="mb-4 rounded-xl border border-fuchsia-400/30 bg-fuchsia-500/10 p-3 text-sm">
+            <b className="text-fuchsia-200">✨ 지금 고른 말의 스킬 (스페셜 모드 전용): {(selected === 'custom' ? CUSTOM_SKILL : SKILLS[selected])?.name}</b>
+            <div className="text-white/70">{(selected === 'custom' ? CUSTOM_SKILL : SKILLS[selected])?.desc}</div>
+          </div>
           <div className="mb-5 rounded-2xl border border-rose-400/30 bg-gradient-to-r from-rose-500/20 to-violet-500/10 p-4">
             <div className="flex flex-wrap items-center gap-4">
               <div className="grid h-20 w-20 place-items-center rounded-xl bg-black/30">
@@ -183,7 +188,10 @@ export default function Profile() {
                     }}
                   >
                     <PresetSvg id={p.id} size={48} />
-                    <span className="text-[11px] text-white/70">{p.name}</span>
+                    <span className="text-center text-[11px] leading-tight text-white/80">{p.name}</span>
+                    <span className="text-center text-[10px] leading-tight text-fuchsia-300" title={SKILLS[p.id]?.desc}>
+                      ✨{SKILLS[p.id]?.name}
+                    </span>
                   </motion.button>
                 ))}
               </div>

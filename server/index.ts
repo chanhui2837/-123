@@ -375,7 +375,7 @@ async function main() {
         }),
       ];
       const maxRounds = [0, 10, 15, 20, 30].includes(Number(d.maxRounds)) ? Number(d.maxRounds) : 20;
-      const st = await games.create(players, { maxRounds, turnTimeoutSec: 90, halves: d.halves !== false }, 'bot', '봇과 플레이');
+      const st = await games.create(players, { maxRounds, turnTimeoutSec: 90, halves: d.halves !== false, special: !!d.special }, 'bot', d.special ? '봇과 플레이 · 스페셜' : '봇과 플레이');
       return { gameId: st.id };
     }));
 

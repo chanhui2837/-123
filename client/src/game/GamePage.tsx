@@ -10,7 +10,7 @@ import { Board, type PieceAnim, type TileFx } from './Board';
 import { DicePair } from './Dice';
 import { BuildModal, GoldenCard, PlayerCard, PlayerDetail, SideTabs, TileInfo, TradeModal, type MoneyFloat } from './GameUI';
 import { LOAN_MAX, SPACE_INDEX, TILES, formatMoney, ESCAPE_CARD_SELL, WAIVER_CARD_SELL } from '@shared/board';
-import { canBuildNow, isLateGame, liquidationValue, ownedTiles, propertyValue, totalAssets } from '@shared/engine';
+import { canBuildNow, isLateGame, liquidationValue, ownedTiles, priceFor, propertyValue, skillOf, totalAssets } from '@shared/engine';
 import type { ChatEntry, GameAction, GameEvent, GameState, Trade, TradeTerms } from '@shared/types';
 
 type Msg = { state: GameState; events: GameEvent[] };
@@ -119,6 +119,12 @@ export default function GamePage({ gameId }: { gameId: string }) {
   const [lastLanded, setLastLanded] = useState<number | null>(null);
   const [leaveAsk, setLeaveAsk] = useState(false);
   const [showBuild, setShowBuild] = useState(false);
+  const [skillPop, setSkillPop] = useState<{ id: number; name: string; text: string; player: string; piece?: any; color: string } | null>(null);
+  useEffect(() => {
+    if (!skillPop) return;
+    const t = setTimeout(() => setSkillPop(null), 1700);
+    return () => clearTimeout(t);
+  }, [skillPop])
   const [showLoan, setShowLoan] = useState(false);
   const [loanAmt, setLoanAmt] = useState(50);
 
@@ -286,6 +292,13 @@ export default function GamePage({ gameId }: { gameId: string }) {
           addFx({ tile: e.tile, kind: 'sell', color: '#94a3b8' }, 1000);
           await wait(300);
           break;
+        case 'skill': {
+          const who = st.players.find((p) => p.id === e.player);
+          sound.play('card');
+          setSkillPop({ id: idc.current++, name: e.name, text: e.text, player: who?.name ?? '', piece: who?.piece, color: who?.color ?? '#fff' });
+          await wait(e.delta ? 650 : 750);
+          break;
+        }
         case 'deed':
           setProps(st.props);
           sound.play('trade');
@@ -582,10 +595,17 @@ export default function GamePage({ gameId }: { gameId: string }) {
         <div className="text-xs text-white/50">{t.region}</div>
         <div className="font-display text-2xl text-gold-300">{t.name}</div>
         <div className="my-1 text-sm">
-          가격 <b>{formatMoney(t.price!)}</b> · {t.kind === 'city' ? '대지료' : '통행료'} <b>{formatMoney(t.kind === 'city' ? t.landToll! : t.toll!)}</b>
+          가격 {priceFor(displayState, meP, pending.tile) < t.price! ? (
+            <>
+              <s className="text-white/40">{formatMoney(t.price!)}</s> <b className="text-fuchsia-300">{formatMoney(priceFor(displayState, meP, pending.tile))}</b>
+            </>
+          ) : (
+            <b>{formatMoney(t.price!)}</b>
+          )}{' '}
+          · {t.kind === 'city' ? '대지료' : '통행료'} <b>{formatMoney(t.kind === 'city' ? t.landToll! : t.toll!)}</b>
         </div>
         {t.kind === 'city' && <div className="text-xs text-white/50">호텔을 지으면 통행료 {formatMoney(t.hotelToll!)}</div>}
-        <div className="mb-2 text-xs text-white/50">구매 후 잔액 {formatMoney(meP.cash - t.price!)}</div>
+        <div className="mb-2 text-xs text-white/50">구매 후 잔액 {formatMoney(meP.cash - priceFor(displayState, meP, pending.tile))}</div>
         {!me?.tutorialDone && <div className="mb-2 text-[11px] text-sky-200">💡 후반전부터는 주사위를 굴리기 전에 내 땅 어디든 건물을 지을 수 있어요!</div>}
         <div className="flex gap-2">
           <button className="btn-primary flex-1" disabled={!canAct} onClick={() => act({ type: 'BUY' })}>
@@ -721,6 +741,7 @@ export default function GamePage({ gameId }: { gameId: string }) {
       <div className="pointer-events-none select-none text-center">
         <div className="font-display text-[clamp(18px,4.2vw,40px)] leading-none tracking-wider text-gold-300 title-3d">월드마블</div>
         <div className="mt-1 text-[10px] text-white/50 sm:text-xs">
+          {st.settings.special && <b className="text-fuchsia-300">✨스페셜 · </b>}
           {st.settings.halves && <b className={isLateGame(displayState) ? 'text-rose-300' : 'text-sky-300'}>{isLateGame(displayState) ? '후반전' : '전반전'} · </b>}
           {st.round}라운드{st.settings.maxRounds ? ` / ${st.settings.maxRounds}` : ''} · 사회복지기금 {formatMoney(st.fund)}
         </div>
@@ -800,6 +821,12 @@ export default function GamePage({ gameId }: { gameId: string }) {
         <div className="hidden space-y-3 lg:block">
           {cardsLeft.map((p) => renderCard(p))}
           {cardsRight.map((p) => renderCard(p))}
+          {skillOf(displayState, meP) && (
+            <div className="panel border-fuchsia-400/30 p-3 text-xs">
+              <div className="mb-0.5 font-bold text-fuchsia-200">✨ 내 스킬 · {skillOf(displayState, meP)!.name}</div>
+              <div className="text-white/60">{skillOf(displayState, meP)!.desc}</div>
+            </div>
+          )}
           <div className="panel p-3 text-xs text-white/50">
             <div className="mb-1 font-bold text-white/70">내 보유 카드</div>
             🎟️ 우대권 {meP.waiverCards} · 📻 무전기 {meP.escapeCards}
@@ -857,6 +884,24 @@ export default function GamePage({ gameId }: { gameId: string }) {
                 </div>
               </motion.div>
             ))}
+          </AnimatePresence>
+          <AnimatePresence>
+            {skillPop && (
+              <motion.div
+                key={skillPop.id}
+                initial={{ x: -40, opacity: 0, scale: 0.9 }}
+                animate={{ x: 0, opacity: 1, scale: 1 }}
+                exit={{ x: 40, opacity: 0 }}
+                className="pointer-events-none absolute left-1/2 top-[22%] z-[68] flex -translate-x-1/2 items-center gap-2 rounded-2xl border-2 border-fuchsia-300/70 bg-gradient-to-r from-fuchsia-700/95 to-violet-800/95 px-4 py-2 shadow-[0_0_30px_rgba(217,70,239,.6)]"
+              >
+                {skillPop.piece && <PieceView piece={skillPop.piece} size={38} color={skillPop.color} />}
+                <div>
+                  <div className="text-[11px] font-bold text-fuchsia-100">✨ {skillPop.player} 스킬 발동</div>
+                  <div className="font-display text-xl leading-tight text-white">{skillPop.name}</div>
+                  <div className="text-xs text-white/85">{skillPop.text}</div>
+                </div>
+              </motion.div>
+            )}
           </AnimatePresence>
           <AnimatePresence>
             {st.loanRequest && st.loanRequest.player !== meId && !meP.bankrupt && st.loanRequest.responses[meId] === undefined && !busy && (

@@ -4,7 +4,7 @@
 export interface PieceDef {
   id: string;
   name: string;
-  category: '탈것' | '하늘' | '바다' | '로봇' | '동물' | '판타지' | '피규어';
+  category: '탈것' | '하늘' | '바다' | '로봇' | '동물' | '판타지' | '피규어' | '브레인롯';
   color: string;
   svg: string;
 }
@@ -225,6 +225,127 @@ export const PIECES: PieceDef[] = [
     <circle cx="28" cy="15" r="2.4" fill="${O}"/>
     <path d="M8 42 Q8 28 24 28 L44 30 Q58 32 56 44 Q52 56 32 56 Q8 56 8 42Z" fill="#facc15" stroke="${O}" stroke-width="2.5"/>
     <path d="M20 38 Q30 50 44 40" fill="#fde047" stroke="#ca8a04" stroke-width="2"/>`),
+  p('firetruck', '소방차', '탈것', '#dc2626', `
+    <rect x="30" y="10" width="26" height="4" rx="2" fill="#e5e7eb" stroke="${O}" stroke-width="1.8"/>
+    <path d="M34 10 L52 10 M38 8 V14 M44 8 V14 M50 8 V14" stroke="${O}" stroke-width="1.5"/>
+    <path d="M4 26 L30 26 L30 18 L44 18 Q52 18 56 26 L60 30 L60 46 L4 46 Z" fill="#dc2626" stroke="${O}" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M34 22 L44 22 Q49 22 52 28 L34 28 Z" fill="#bfdbfe" stroke="${O}" stroke-width="1.8"/>
+    <rect x="8" y="30" width="20" height="8" rx="1.5" fill="#fca5a5" stroke="${O}" stroke-width="1.6"/>
+    <rect x="34" y="16" width="6" height="3" rx="1" fill="#60a5fa"/>
+    <rect x="4" y="38" width="56" height="3" fill="#facc15"/>
+    <circle cx="15" cy="47" r="6" fill="#374151" stroke="${O}" stroke-width="2.5"/><circle cx="47" cy="47" r="6" fill="#374151" stroke="${O}" stroke-width="2.5"/>
+    <circle cx="15" cy="47" r="2.2" fill="#d1d5db"/><circle cx="47" cy="47" r="2.2" fill="#d1d5db"/>`),
+  p('pirate', '해적선', '바다', '#92400e', `
+    <path d="M32 4 V40" stroke="${O}" stroke-width="3"/>
+    <path d="M32 6 Q50 12 32 22 Z" fill="#111827" stroke="${O}" stroke-width="2"/>
+    <circle cx="38" cy="13" r="2.4" fill="#f8fafc"/><path d="M35.5 16.5 L40.5 16.5" stroke="#f8fafc" stroke-width="1.4"/>
+    <path d="M32 22 Q14 26 16 38 L32 38 Z" fill="#fef3c7" stroke="${O}" stroke-width="2"/>
+    <path d="M6 40 L58 40 L50 54 L14 54 Z" fill="#92400e" stroke="${O}" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M10 46 L54 46" stroke="#fbbf24" stroke-width="2"/>
+    <circle cx="20" cy="50" r="1.8" fill="${O}"/><circle cx="32" cy="50" r="1.8" fill="${O}"/><circle cx="44" cy="50" r="1.8" fill="${O}"/>
+    <path d="M2 59 Q10 55 18 59 T34 59 T50 59 T64 59" fill="none" stroke="#38bdf8" stroke-width="3"/>`),
+  p('astronaut', '우주비행사', '피규어', '#e2e8f0', `
+    <rect x="12" y="30" width="8" height="16" rx="3" fill="#94a3b8" stroke="${O}" stroke-width="2"/>
+    <circle cx="32" cy="20" r="15" fill="#f8fafc" stroke="${O}" stroke-width="2.5"/>
+    <path d="M21 18 Q21 11 32 11 Q43 11 43 18 Q43 27 32 27 Q21 27 21 18Z" fill="#1e3a8a" stroke="${O}" stroke-width="2"/>
+    <path d="M25 15 Q28 12 32 13" stroke="#93c5fd" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    <path d="M18 36 Q18 32 24 32 L40 32 Q46 32 46 36 L46 54 L18 54 Z" fill="#f8fafc" stroke="${O}" stroke-width="2.5"/>
+    <rect x="27" y="37" width="10" height="7" rx="1.5" fill="#ef4444" stroke="${O}" stroke-width="1.5"/>
+    <circle cx="29.5" cy="40.5" r="1.2" fill="#fde047"/><circle cx="34.5" cy="40.5" r="1.2" fill="#22d3ee"/>
+    <rect x="20" y="54" width="9" height="6" rx="2" fill="#cbd5e1" stroke="${O}" stroke-width="2"/><rect x="35" y="54" width="9" height="6" rx="2" fill="#cbd5e1" stroke="${O}" stroke-width="2"/>`),
+  p('ninja', '닌자', '피규어', '#1f2937', `
+    <circle cx="32" cy="22" r="14" fill="#1f2937" stroke="${O}" stroke-width="2.5"/>
+    <rect x="19" y="18" width="26" height="8" rx="3" fill="#fde2c4" stroke="${O}" stroke-width="1.6"/>
+    <path d="M23 22 L29 21 M35 21 L41 22" stroke="${O}" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M18 15 L46 15" stroke="#dc2626" stroke-width="4"/>
+    <path d="M46 15 Q54 12 58 18 M46 16 Q52 20 56 26" stroke="#dc2626" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <path d="M18 38 Q18 34 26 34 L38 34 Q46 34 46 38 L48 58 L16 58 Z" fill="#1f2937" stroke="${O}" stroke-width="2.5"/>
+    <path d="M20 44 L44 44" stroke="#dc2626" stroke-width="3"/>
+    <path d="M44 30 L56 54" stroke="#cbd5e1" stroke-width="3" stroke-linecap="round"/><path d="M42 27 L47 33" stroke="#92400e" stroke-width="4" stroke-linecap="round"/>`),
+  p('panda', '판다', '동물', '#f8fafc', `
+    <circle cx="16" cy="12" r="7" fill="#111827" stroke="${O}" stroke-width="2"/><circle cx="48" cy="12" r="7" fill="#111827" stroke="${O}" stroke-width="2"/>
+    <ellipse cx="32" cy="26" rx="20" ry="17" fill="#f8fafc" stroke="${O}" stroke-width="2.5"/>
+    <ellipse cx="23" cy="25" rx="5.5" ry="7" fill="#111827" transform="rotate(-20 23 25)"/><ellipse cx="41" cy="25" rx="5.5" ry="7" fill="#111827" transform="rotate(20 41 25)"/>
+    <circle cx="24" cy="25" r="2" fill="#fff"/><circle cx="40" cy="25" r="2" fill="#fff"/>
+    <ellipse cx="32" cy="33" rx="3.5" ry="2.5" fill="#111827"/>
+    <path d="M28 37 Q32 40 36 37" stroke="${O}" stroke-width="1.6" fill="none"/>
+    <path d="M14 46 Q32 38 50 46 L50 58 L14 58 Z" fill="#f8fafc" stroke="${O}" stroke-width="2.5"/>
+    <ellipse cx="18" cy="52" rx="5" ry="7" fill="#111827"/><ellipse cx="46" cy="52" rx="5" ry="7" fill="#111827"/>
+    <path d="M50 30 L58 26 M54 22 L58 30" stroke="#22c55e" stroke-width="3" stroke-linecap="round"/>`),
+  p('giraffe', '기린', '동물', '#f59e0b', `
+    <path d="M26 6 L26 2 M34 6 L34 2" stroke="${O}" stroke-width="2.5"/><circle cx="26" cy="2" r="2" fill="#92400e"/><circle cx="34" cy="2" r="2" fill="#92400e"/>
+    <ellipse cx="30" cy="12" rx="10" ry="7" fill="#fbbf24" stroke="${O}" stroke-width="2.5"/>
+    <ellipse cx="34" cy="15" rx="6" ry="4" fill="#fde68a" stroke="${O}" stroke-width="1.6"/>
+    <circle cx="27" cy="10" r="1.8" fill="${O}"/>
+    <path d="M24 16 L22 44 L36 44 L34 17" fill="#fbbf24" stroke="${O}" stroke-width="2.5" stroke-linejoin="round"/>
+    <circle cx="27" cy="24" r="2.5" fill="#b45309"/><circle cx="31" cy="32" r="2.2" fill="#b45309"/><circle cx="26" cy="38" r="2.4" fill="#b45309"/>
+    <ellipse cx="34" cy="46" rx="18" ry="9" fill="#fbbf24" stroke="${O}" stroke-width="2.5"/>
+    <circle cx="30" cy="45" r="2.5" fill="#b45309"/><circle cx="40" cy="44" r="2.5" fill="#b45309"/><circle cx="44" cy="49" r="2" fill="#b45309"/>
+    <path d="M20 52 V61 M28 54 V61 M40 54 V61 M48 52 V61" stroke="${O}" stroke-width="3.5" stroke-linecap="round"/>`),
+  p('turtle', '거북이', '동물', '#16a34a', `
+    <ellipse cx="54" cy="38" rx="7" ry="6" fill="#86efac" stroke="${O}" stroke-width="2.2"/><circle cx="56" cy="36" r="1.5" fill="${O}"/>
+    <ellipse cx="14" cy="50" rx="5" ry="4" fill="#86efac" stroke="${O}" stroke-width="2"/><ellipse cx="46" cy="52" rx="5" ry="4" fill="#86efac" stroke="${O}" stroke-width="2"/>
+    <path d="M6 44 Q6 18 30 18 Q52 18 52 44 Z" fill="#16a34a" stroke="${O}" stroke-width="2.5"/>
+    <path d="M18 26 L30 22 L42 26 L44 38 L30 42 L16 38 Z" fill="#22c55e" stroke="#14532d" stroke-width="2"/>
+    <path d="M30 22 V42 M16 38 L6 44 M44 38 L52 44 M18 26 L10 30 M42 26 L50 30" stroke="#14532d" stroke-width="1.8"/>
+    <path d="M4 44 L54 44" stroke="${O}" stroke-width="3" stroke-linecap="round"/>`),
+  p('slime', '젤리 슬라임', '판타지', '#38bdf8', `
+    <path d="M8 54 Q6 30 20 20 Q32 10 44 20 Q58 30 56 54 Z" fill="#38bdf8" stroke="${O}" stroke-width="2.5" opacity=".95"/>
+    <path d="M18 26 Q24 18 32 18" stroke="#e0f2fe" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <ellipse cx="25" cy="36" rx="3.5" ry="5" fill="${O}"/><ellipse cx="39" cy="36" rx="3.5" ry="5" fill="${O}"/>
+    <circle cx="26" cy="34" r="1.3" fill="#fff"/><circle cx="40" cy="34" r="1.3" fill="#fff"/>
+    <path d="M27 45 Q32 49 37 45" stroke="${O}" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+    <ellipse cx="18" cy="43" rx="3" ry="2" fill="#f9a8d4"/><ellipse cx="46" cy="43" rx="3" ry="2" fill="#f9a8d4"/>
+    <path d="M6 54 L58 54" stroke="${O}" stroke-width="2.5" stroke-linecap="round"/>`),
+  p('kimbapsaur', '김바보 다이노사우로', '브레인롯', '#15803d', `
+    <path d="M50 20 Q60 22 58 32 L48 34" fill="#15803d" stroke="${O}" stroke-width="2.2" stroke-linejoin="round"/>
+    <circle cx="54" cy="26" r="1.8" fill="#fff"/><circle cx="54.5" cy="26.3" r="0.9" fill="${O}"/>
+    <path d="M57 31 L52 31" stroke="${O}" stroke-width="1.6"/>
+    <ellipse cx="30" cy="34" rx="22" ry="16" fill="#14532d" stroke="${O}" stroke-width="2.5"/>
+    <ellipse cx="30" cy="34" rx="16" ry="11" fill="#f8fafc" stroke="${O}" stroke-width="1.6"/>
+    <circle cx="25" cy="31" r="3" fill="#f97316"/><circle cx="34" cy="30" r="3" fill="#facc15"/><circle cx="30" cy="38" r="3" fill="#22c55e"/><circle cx="37" cy="37" r="2.5" fill="#ec4899"/><circle cx="23" cy="38" r="2.5" fill="#a16207"/>
+    <path d="M10 26 L4 20 L12 22 Z M8 34 L1 34 L8 38 Z" fill="#14532d" stroke="${O}" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M18 48 L16 58 M28 50 V58 M38 49 L40 58" stroke="${O}" stroke-width="4" stroke-linecap="round"/><path d="M18 48 L16 58 M28 50 V58 M38 49 L40 58" stroke="#15803d" stroke-width="2" stroke-linecap="round"/>`),
+  p('fanowl', '부엉부엉 바람바람', '브레인롯', '#94a3b8', `
+    <path d="M30 44 L30 54 M22 58 L38 58" stroke="${O}" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="30" cy="26" r="20" fill="#cbd5e1" stroke="${O}" stroke-width="2.5"/>
+    <circle cx="30" cy="26" r="15" fill="none" stroke="#64748b" stroke-width="1.4"/>
+    <path d="M30 26 L30 9 Q38 12 34 22Z M30 26 L46 32 Q42 39 34 30Z M30 26 L16 36 Q12 28 24 26Z" fill="#7dd3fc" stroke="${O}" stroke-width="1.5" opacity=".85"/>
+    <path d="M14 12 L10 2 L20 8 Z M46 12 L50 2 L40 8 Z" fill="#a16207" stroke="${O}" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="22" cy="20" r="6" fill="#fef08a" stroke="${O}" stroke-width="2"/><circle cx="38" cy="20" r="6" fill="#fef08a" stroke="${O}" stroke-width="2"/>
+    <circle cx="22" cy="20" r="2.8" fill="${O}"/><circle cx="38" cy="20" r="2.8" fill="${O}"/>
+    <path d="M28 25 L32 25 L30 29Z" fill="#f97316" stroke="${O}" stroke-width="1.2"/>
+    <circle cx="30" cy="26" r="3" fill="#475569" stroke="${O}" stroke-width="1.5"/>`),
+  p('bungeoppang', '냥냥 붕어빵치노', '브레인롯', '#d97706', `
+    <path d="M12 16 L10 4 L20 12 Z M30 14 L34 3 L38 14 Z" fill="#d97706" stroke="${O}" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M6 34 Q6 12 26 12 Q46 12 50 30 L60 20 Q62 34 60 48 L50 38 Q46 56 26 56 Q6 56 6 34Z" fill="#f59e0b" stroke="${O}" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M22 22 Q26 26 22 30 M30 24 Q34 28 30 32 M38 26 Q42 30 38 34 M24 38 Q28 42 24 46 M32 40 Q36 44 32 48" stroke="#b45309" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <circle cx="16" cy="28" r="3.2" fill="${O}"/><circle cx="17" cy="27" r="1.1" fill="#fff"/>
+    <path d="M10 36 Q13 39 16 36" stroke="${O}" stroke-width="1.8" fill="none"/>
+    <path d="M6 32 L0 30 M6 35 L0 36" stroke="${O}" stroke-width="1.3"/>
+    <ellipse cx="13" cy="41" rx="2.5" ry="1.6" fill="#fda4af"/>`),
+  p('ramenoctopus', '후루룩 문어니', '브레인롯', '#ef4444', `
+    <path d="M14 42 Q8 50 12 58 M22 46 Q20 54 24 60 M42 46 Q44 54 40 60 M50 42 Q56 50 52 58" stroke="${O}" stroke-width="6" fill="none" stroke-linecap="round"/>
+    <path d="M14 42 Q8 50 12 58 M22 46 Q20 54 24 60 M42 46 Q44 54 40 60 M50 42 Q56 50 52 58" stroke="#f87171" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <path d="M8 30 L56 30 Q54 48 32 48 Q10 48 8 30Z" fill="#f8fafc" stroke="${O}" stroke-width="2.5"/>
+    <path d="M10 34 L54 34" stroke="#ef4444" stroke-width="2.5"/>
+    <path d="M14 38 L18 40 L22 38 L26 40 L30 38 L34 40 L38 38 L42 40 L46 38 L50 40" stroke="#ef4444" stroke-width="1.5" fill="none"/>
+    <ellipse cx="32" cy="22" rx="18" ry="14" fill="#f87171" stroke="${O}" stroke-width="2.5"/>
+    <path d="M14 28 Q20 24 26 30 Q32 24 38 30 Q44 24 50 28" stroke="#fde68a" stroke-width="3" fill="none"/>
+    <circle cx="25" cy="18" r="3" fill="#fff" stroke="${O}" stroke-width="1.5"/><circle cx="39" cy="18" r="3" fill="#fff" stroke="${O}" stroke-width="1.5"/>
+    <circle cx="25.6" cy="18.4" r="1.4" fill="${O}"/><circle cx="39.6" cy="18.4" r="1.4" fill="${O}"/>
+    <path d="M46 8 L58 2 M48 12 L60 8" stroke="#a16207" stroke-width="2.5" stroke-linecap="round"/>`),
+  p('ricecooker', '밥솥 밥소토 칙칙이', '브레인롯', '#f1f5f9', `
+    <path d="M22 50 L18 60 M14 60 L22 60 M42 50 L46 60 M42 60 L50 60" stroke="#f97316" stroke-width="3.5" stroke-linecap="round"/>
+    <rect x="10" y="20" width="44" height="32" rx="12" fill="#f1f5f9" stroke="${O}" stroke-width="2.5"/>
+    <path d="M12 22 Q32 8 52 22" fill="#e2e8f0" stroke="${O}" stroke-width="2.5"/>
+    <rect x="28" y="10" width="8" height="5" rx="2" fill="#64748b" stroke="${O}" stroke-width="1.6"/>
+    <path d="M30 8 Q28 2 32 0 M34 8 Q36 3 33 0" stroke="#e5e7eb" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <rect x="20" y="36" width="24" height="9" rx="3" fill="#1e293b" stroke="${O}" stroke-width="1.6"/>
+    <circle cx="25" cy="40.5" r="1.6" fill="#22c55e"/><circle cx="31" cy="40.5" r="1.6" fill="#ef4444"/>
+    <path d="M35 39 L41 39 M35 42 L39 42" stroke="#38bdf8" stroke-width="1.4"/>
+    <circle cx="22" cy="28" r="2.6" fill="${O}"/><circle cx="42" cy="28" r="2.6" fill="${O}"/>
+    <path d="M28 31 Q32 34 36 31" stroke="${O}" stroke-width="1.8" fill="none"/>`),
 ];
 
 export const PIECE_IDS = PIECES.map((p) => p.id);

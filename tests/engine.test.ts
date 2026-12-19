@@ -2,6 +2,8 @@ import { TILES, SALARY, START_CASH, START_CASH_2P, ISLAND_INDEX, SPACE_INDEX, CO
 import { applyAction, createGame, tollFor, ownedTiles, totalAssets, type Rng } from '../shared/engine.js';
 import type { GameAction, GameState } from '../shared/types.js';
 import { botDecide, botEvaluateLoan, botEvaluateTrade, botProposeTrade } from '../server/bot.js';
+import { PIECES } from '../shared/pieces.js';
+import { SKILLS } from '../shared/skills.js';
 
 let passed = 0;
 let failed = 0;
@@ -273,6 +275,114 @@ export function runEngineTests() {
   }
 }
 
+// 스페셜 모드 스킬
+export function runSkillTests() {
+  const sp = (pieceA: string, pieceB = 'tophat') => {
+    const st = createGame(
+      'gs',
+      [
+        { id: 'A', userId: 'uA', name: 'A', isBot: false, piece: { kind: 'preset', id: pieceA } },
+        { id: 'B', userId: 'uB', name: 'B', isBot: false, piece: { kind: 'preset', id: pieceB } },
+      ],
+      { maxRounds: 0, turnTimeoutSec: 60, halves: false, special: true },
+      'party',
+    );
+    st.players.sort((a, b) => a.id.localeCompare(b.id));
+    st.current = 0;
+    return st;
+  };
+  check('말 43종 모두 스킬 보유', PIECES.every((p) => !!SKILLS[p.id]) && PIECES.length === 43);
+  // 더블 보너스 (자동차 5만)
+  {
+    let st = sp('car');
+    st.deck = [4, ...st.deck.filter((c) => c !== 4)];
+    const r = act(st, 'A', { type: 'ROLL' }, dice(1, 1)); // 2칸 황금열쇠(노후연금 5만)
+    check('자동차: 더블이면 5만원', P(r.state, 'A').cash === START_CASH_2P + 50 + 50 && r.events.some((e) => e.type === 'skill'));
+    const normal = game();
+    normal.deck = [4, ...normal.deck.filter((c) => c !== 4)];
+    check('일반 모드에서는 스킬 없음', P(act(normal, 'A', { type: 'ROLL' }, dice(1, 1)).state, 'A').cash === START_CASH_2P + 50);
+  }
+  // 통행료 할인 (탱크 20%)
+  {
+    let st = sp('tank');
+    own(st, 3, 'B', { hotel: true }); // 45만
+    st = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
+    check('탱크: 통행료 20% 할인', P(st, 'A').cash === START_CASH_2P - 360 && P(st, 'B').cash === START_CASH_2P + 360);
+  }
+  // 통행료 보너스 (드래곤 소유자 20% 추가)
+  {
+    let st = sp('tophat', 'dragon');
+    own(st, 3, 'B', { hotel: true });
+    st = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
+    check('드래곤: 받는 통행료 20% 추가(은행 지급)', P(st, 'A').cash === START_CASH_2P - 450 && P(st, 'B').cash === START_CASH_2P + 450 + 90);
+  }
+  // 통행료 회피 (UFO 30%): rng 순서 = 주사위2, 회피 판정
+  {
+    let st = sp('ufo');
+    own(st, 3, 'B', { hotel: true });
+    const dodged = act(st, 'A', { type: 'ROLL' }, seqRng([0, 1, 5])).state; // 1,2 → 회피 값 5 < 30
+    check('UFO: 확률로 통행료 회피', P(dodged, 'A').cash === START_CASH_2P);
+    const hit = act(st, 'A', { type: 'ROLL' }, seqRng([0, 1, 80])).state;
+    check('UFO: 실패하면 통행료', P(hit, 'A').cash === START_CASH_2P - 450);
+  }
+  // 무인도 1턴 (잠수함)
+  {
+    let st = sp('sub');
+    P(st, 'A').doubles = 2;
+    st = act(st, 'A', { type: 'ROLL' }, dice(2, 2)).state;
+    check('잠수함: 무인도 1턴', P(st, 'A').islandTurns === 1);
+  }
+  // 구매 할인과 매각 값 (여우 10%)
+  {
+    let st = sp('fox');
+    st = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
+    st = act(st, 'A', { type: 'BUY' }).state;
+    check('여우: 증서 10% 할인', P(st, 'A').cash === START_CASH_2P - 72);
+    st.current = 0;
+    st.phase = 'roll';
+    const sold = act(st, 'A', { type: 'SELL', tile: 3, part: 'all' }).state;
+    check('여우: 할인가로 되팔아 차익 없음', P(sold, 'A').cash === START_CASH_2P);
+  }
+  // 건설 할인 (로봇 20%)
+  {
+    let st = sp('robot');
+    own(st, 3, 'A');
+    const r = act(st, 'A', { type: 'BUILD', tile: 3, kind: 'hotel' });
+    check('로봇: 호텔 20% 할인', r.ok && P(r.state, 'A').cash === START_CASH_2P - 200, r.error);
+    const s2 = act(r.state, 'A', { type: 'SELL', tile: 3, part: 'hotel' }).state;
+    check('로봇: 되팔아도 차익 없음', P(s2, 'A').cash === START_CASH_2P);
+  }
+  // 기금 면제 (신사 모자), 카드 방어 (메카)
+  {
+    let st = sp('tophat');
+    P(st, 'A').pos = 35;
+    st = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
+    check('신사 모자: 기금 납부 면제', P(st, 'A').cash === START_CASH_2P && st.fund === 0);
+    st = sp('mecha');
+    st.deck = [12, ...st.deck.filter((c) => c !== 12)]; // 해외유학 10만
+    st = act(st, 'A', { type: 'ROLL' }, dice(1, 1)).state;
+    check('메카: 지출 황금열쇠 방어', P(st, 'A').cash === START_CASH_2P);
+  }
+  // 월급 보너스 (버스), 럭키세븐 (토끼)
+  {
+    let st = sp('bus');
+    P(st, 'A').pos = 36;
+    st = act(st, 'A', { type: 'ROLL' }, dice(3, 4)).state;
+    check('버스: 월급 +5만', P(st, 'A').cash === START_CASH_2P + 200 + 50);
+    st = sp('rabbit');
+    P(st, 'A').pos = 1;
+    st = act(st, 'A', { type: 'ROLL' }, dice(3, 4)).state;
+    check('토끼: 합 7이면 7만', P(st, 'A').cash === START_CASH_2P + 70);
+  }
+  // 약탈 (해적선)
+  {
+    let st = sp('pirate');
+    P(st, 'B').pos = 6;
+    st = act(st, 'A', { type: 'ROLL' }, dice(2, 4)).state;
+    check('해적선: 같은 칸 플레이어에게서 3만원', P(st, 'A').cash === START_CASH_2P + 30 && P(st, 'B').cash === START_CASH_2P - 30);
+  }
+}
+
 export function runBotSimulations(n = 150) {
   const levels = ['easy', 'normal', 'hard'] as const;
   const wins: Record<string, number> = { easy: 0, normal: 0, hard: 0 };
@@ -287,9 +397,9 @@ export function runBotSimulations(n = 150) {
       name: `봇${i}`,
       isBot: true,
       botLevel: levels[(i + g) % 3],
-      piece: { kind: 'preset' as const, id: 'car' },
+      piece: { kind: 'preset' as const, id: PIECES[(g * 7 + i * 11) % PIECES.length].id },
     }));
-    let st = createGame(`sim${g}`, players, { maxRounds: g % 2 ? 30 : 0, turnTimeoutSec: 60, halves: g % 4 !== 3 }, 'bot');
+    let st = createGame(`sim${g}`, players, { maxRounds: g % 2 ? 30 : 0, turnTimeoutSec: 60, halves: g % 4 !== 3, special: g % 2 === 0 }, 'bot');
     let actions = 0;
     let lastVersion = st.version;
     while (st.status === 'playing' && actions < 9000) {

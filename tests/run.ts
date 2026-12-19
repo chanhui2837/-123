@@ -1,6 +1,7 @@
-import { runEngineTests, runBotSimulations, summary } from './engine.test.js';
+import { runEngineTests, runBotSimulations, runSkillTests, summary } from './engine.test.js';
 
 runEngineTests();
+runSkillTests();
 runBotSimulations(Number(process.env.SIMS || 150));
 const s = summary();
 for (const r of s.results) console.log(r);

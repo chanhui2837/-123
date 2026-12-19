@@ -4,7 +4,8 @@ import { api, emit, getSocket } from '../api';
 import { useApp } from '../store';
 import { Avatar, PageShell, Spinner, useToast } from '../components/ui';
 import { PieceView, PresetSvg } from '../components/Piece';
-import { HalvesSelect, LEVEL_LABEL, RoundSelect } from './Lobby';
+import { HalvesSelect, LEVEL_LABEL, ModeSelect, RoundSelect } from './Lobby';
+import { skillForPiece } from '@shared/skills';
 import { sound } from '../sound';
 import type { PieceRef } from '@shared/types';
 
@@ -18,7 +19,7 @@ interface PartyView {
   hostId: string;
   members: { userId: string; nickname: string; avatar: string | null; piece: PieceRef; ready: boolean; online: boolean }[];
   bots: { id: string; level: string; name: string; piece: string }[];
-  settings: { maxRounds: number; turnTimeoutSec: number; halves: boolean };
+  settings: { maxRounds: number; turnTimeoutSec: number; halves: boolean; special?: boolean };
   quick: boolean;
 }
 
@@ -108,7 +109,7 @@ export default function PartyRoom() {
             </button>
             <div className="ml-auto text-right text-sm text-white/60">
               {total} / {party.maxPlayers}명
-              <div className="text-xs">{party.settings.maxRounds ? `${party.settings.maxRounds}라운드` : '무제한'} · 턴 {party.settings.turnTimeoutSec}초 · {party.settings.halves !== false ? '정식 규칙' : '간단 규칙'}</div>
+              <div className="text-xs">{party.settings.maxRounds ? `${party.settings.maxRounds}라운드` : '무제한'} · 턴 {party.settings.turnTimeoutSec}초 · {party.settings.halves !== false ? '정식 규칙' : '간단 규칙'} · {party.settings.special ? '✨ 스페셜 모드' : '일반 모드'}</div>
             </div>
           </div>
 
@@ -131,6 +132,7 @@ export default function PartyRoom() {
                           <div className={`text-sm font-bold ${!m.online ? 'text-amber-300' : m.ready ? 'text-emerald-300' : 'text-white/40'}`}>
                             {!m.online ? '연결 끊김…' : m.ready ? '✔ 준비 완료' : '준비 중'}
                           </div>
+                          {party.settings.special && <div className="truncate text-xs text-fuchsia-200">✨ {skillForPiece(m.piece)?.name}</div>}
                         </div>
                         <PieceView piece={m.piece} size={44} />
                         {isHost && m.userId !== me?.id && (
@@ -145,6 +147,7 @@ export default function PartyRoom() {
                         <div className="flex-1">
                           <div className="font-bold">{b.name}</div>
                           <div className="text-sm text-violet-300">AI · {LEVEL_LABEL[b.level]}</div>
+                          {party.settings.special && <div className="truncate text-xs text-fuchsia-200">✨ {skillForPiece({ kind: 'preset', id: b.piece })?.name}</div>}
                         </div>
                         <PresetSvg id={b.piece} size={44} />
                         {isHost && (
@@ -202,6 +205,10 @@ export default function PartyRoom() {
               <div>
                 <label className="label">라운드</label>
                 <RoundSelect value={party.settings.maxRounds} onChange={(v) => call('party:update', { maxRounds: v })} />
+              </div>
+              <div>
+                <label className="label">게임 모드</label>
+                <ModeSelect value={!!party.settings.special} onChange={(v) => call('party:update', { special: v })} />
               </div>
               <div>
                 <label className="label">규칙</label>

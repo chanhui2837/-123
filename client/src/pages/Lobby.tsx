@@ -32,6 +32,7 @@ interface PublicParty {
   maxPlayers: number;
   host: string;
   maxRounds: number;
+  special?: boolean;
 }
 
 export const LEVEL_LABEL: Record<string, string> = { easy: '초급', normal: '중급', hard: '고급' };
@@ -293,6 +294,26 @@ export default function Lobby() {
   );
 }
 
+export function ModeSelect({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div>
+      <div className="grid grid-cols-2 gap-1.5">
+        {[false, true].map((v) => (
+          <button
+            key={String(v)}
+            type="button"
+            className={`rounded-lg py-2 text-sm font-bold ${value === v ? (v ? 'bg-fuchsia-500 text-white' : 'bg-gold-500 text-ink-950') : 'bg-white/5 text-white/70 hover:bg-white/10'}`}
+            onClick={() => onChange(v)}
+          >
+            {v ? '✨ 스페셜 모드' : '🎲 일반 모드'}
+          </button>
+        ))}
+      </div>
+      <p className="mt-1 text-xs text-white/40">스페셜 모드: 말마다 스킬이 있어서 조건이 맞을 때마다 자동으로 발동해요. (스킬은 「게임 방법 → 말 스킬」에서 확인)</p>
+    </div>
+  );
+}
+
 export function HalvesSelect({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
   return (
     <div>
@@ -335,11 +356,12 @@ function CreatePartyModal({ open, onClose }: { open: boolean; onClose: () => voi
   const [maxRounds, setRounds] = useState(20);
   const [turnTimeoutSec, setTimeoutSec] = useState(60);
   const [halves, setHalves] = useState(true);
+  const [special, setSpecial] = useState(false);
   const [busy, setBusy] = useState(false);
   async function create() {
     setBusy(true);
     try {
-      await emit('party:create', { name: name || `${me?.nickname}님의 파티`, isPublic, password, maxPlayers, maxRounds, turnTimeoutSec, halves });
+      await emit('party:create', { name: name || `${me?.nickname}님의 파티`, isPublic, password, maxPlayers, maxRounds, turnTimeoutSec, halves, special });
       go({ name: 'party' });
     } catch (e: any) {
       toast({ kind: 'error', text: e.message });
@@ -392,6 +414,10 @@ function CreatePartyModal({ open, onClose }: { open: boolean; onClose: () => voi
               </button>
             ))}
           </div>
+        </div>
+        <div>
+          <label className="label">게임 모드</label>
+          <ModeSelect value={special} onChange={setSpecial} />
         </div>
         <div>
           <label className="label">규칙</label>
@@ -459,6 +485,7 @@ function JoinPartyModal({ open, onClose }: { open: boolean; onClose: () => void 
             <div className="min-w-0 flex-1">
               <div className="truncate font-bold">
                 {p.hasPassword && '🔒 '}
+                {p.special && <span className="mr-1 rounded bg-fuchsia-500/30 px-1.5 text-xs text-fuchsia-200">✨스페셜</span>}
                 {p.name}
               </div>
               <div className="text-xs text-white/50">
@@ -491,6 +518,7 @@ function BotModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [count, setCount] = useState(3);
   const [rounds, setRounds] = useState(20);
   const [halves, setHalves] = useState(true);
+  const [special, setSpecial] = useState(false);
   const [busy, setBusy] = useState(false);
   const bots = [
     { name: '알파봇', piece: 'robot' },
@@ -500,7 +528,7 @@ function BotModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   async function start() {
     setBusy(true);
     try {
-      const r = await emit<{ gameId: string }>('bot:start', { bots: count, levels, maxRounds: rounds, halves });
+      const r = await emit<{ gameId: string }>('bot:start', { bots: count, levels, maxRounds: rounds, halves, special });
       go({ name: 'game', id: r.gameId });
     } catch (e: any) {
       toast({ kind: 'error', text: e.message });
@@ -544,6 +572,10 @@ function BotModal({ open, onClose }: { open: boolean; onClose: () => void }) {
         <div>
           <label className="label">라운드 수</label>
           <RoundSelect value={rounds} onChange={setRounds} />
+        </div>
+        <div>
+          <label className="label">게임 모드</label>
+          <ModeSelect value={special} onChange={setSpecial} />
         </div>
         <div>
           <label className="label">규칙</label>

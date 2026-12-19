@@ -34,9 +34,12 @@ import type {
   TradeTerms,
   BotLevel,
 } from './types.js';
+import { skillForPiece, type SkillDef } from './skills.js';
 
 export type Rng = (maxExclusive: number) => number;
 export const defaultRng: Rng = (n) => Math.floor(Math.random() * n);
+/** applyAction 동안 쓰는 난수 (확률 스킬용) */
+let RNG: Rng = defaultRng;
 export const PLAYER_COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#f59e0b'];
 
 export interface NewPlayer {
@@ -93,7 +96,7 @@ export function createGame(
     status: 'playing',
     mode,
     partyName,
-    settings: { halves: settings.halves !== false, maxRounds: settings.maxRounds, turnTimeoutSec: settings.turnTimeoutSec },
+    settings: { halves: settings.halves !== false, special: !!settings.special, maxRounds: settings.maxRounds, turnTimeoutSec: settings.turnTimeoutSec },
     players: ps,
     current: 0,
     round: 1,
@@ -117,6 +120,7 @@ export function createGame(
     loanRequest: null,
   };
   log(st, `게임 시작! 순서: ${ps.map((p) => p.name).join(' → ')} · 시작 자금 ${formatMoney(cash)}원`, 'system');
+  if (st.settings.special) log(st, `✨ 스페셜 모드! 말마다 스킬이 있어요: ${ps.map((p) => `${p.name}(${skillForPiece(p.piece)?.name ?? '없음'})`).join(', ')}`, 'skill');
   if (st.settings.halves) log(st, '📣 전반전(1라운드): 땅만 살 수 있어요. 건물·세금·특수 증서 통행료는 후반전(2라운드)부터!', 'system');
   log(st, `${ps[0].name}님의 차례입니다.`, 'turn', ps[0].id);
   return st;
@@ -186,11 +190,11 @@ export function totalAssets(st: GameState, pid: string): number {
 
 /** 은행에 팔아 만들 수 있는 돈 (건물·땅은 산 값 그대로, 보관 카드 포함) */
 export function liquidationValue(st: GameState, pid: string): number {
-  let v = 0;
-  for (const [k, o] of Object.entries(st.props)) if (o.owner === pid) v += propertyValue(Number(k), o);
   const p = playerById(st, pid);
-  if (p) v += p.waiverCards * WAIVER_CARD_SELL + p.escapeCards * ESCAPE_CARD_SELL;
-  return v;
+  if (!p) return 0;
+  let v = 0;
+  for (const [k, o] of Object.entries(st.props)) if (o.owner === pid) v += landSale(st, p, Number(k)) + buildingSale(st, p, buildingValue(Number(k), o));
+  return v + p.waiverCards * WAIVER_CARD_SELL + p.escapeCards * ESCAPE_CARD_SELL;
 }
 
 export function ownedTiles(st: GameState, pid: string): number[] {
@@ -230,12 +234,80 @@ export function buildCost(tile: number, o: Ownership, kind: 'villa' | 'building'
   return t.hotelCost! - cur;
 }
 
+/** 스킬(건설 할인)을 반영한 건설 비용. 업그레이드 시 돌려받는 기존 건물값도 같은 비율 */
+export function buildCostFor(st: GameState, p: PlayerState, tile: number, o: Ownership, kind: 'villa' | 'building' | 'hotel'): number | null {
+  const c = buildCost(tile, o, kind);
+  if (c == null) return null;
+  const e = st.settings.special ? skillForPiece(p.piece) : null;
+  if (e?.effect.kind !== 'buildDiscount') return c;
+  return Math.round(c * (1 - e.effect.pct / 100));
+}
+
 export function canBuildNow(st: GameState, pid: string): boolean {
   return currentPlayer(st).id === pid && st.phase === 'roll' && isLateGame(st) && st.status === 'playing';
 }
 
 function alivePlayers(st: GameState) {
   return st.players.filter((p) => !p.bankrupt);
+}
+
+// ------------------------------------------------------------
+// 스페셜 모드 스킬
+// ------------------------------------------------------------
+export function skillOf(st: GameState, p: PlayerState): SkillDef | null {
+  if (!st.settings.special) return null;
+  return skillForPiece(p.piece);
+}
+
+function eff<K extends SkillDef['effect']['kind']>(st: GameState, p: PlayerState, kind: K): Extract<SkillDef['effect'], { kind: K }> | null {
+  const s = skillOf(st, p);
+  return s && s.effect.kind === kind ? (s.effect as any) : null;
+}
+
+/** 스킬 발동: 은행에서 돈을 받는 경우 amount > 0 */
+function fireSkill(st: GameState, p: PlayerState, ev: GameEvent[], text: string, amount = 0) {
+  const s = skillOf(st, p);
+  if (!s) return;
+  ev.push({ type: 'skill', player: p.id, name: s.name, text, delta: amount || undefined });
+  if (amount > 0) {
+    p.cash += amount;
+    ev.push({ type: 'money', player: p.id, delta: amount, reason: s.name });
+  }
+  log(st, `✨ ${p.name}님의 스킬 「${s.name}」 발동! ${text}${amount > 0 ? ` (+${formatMoney(amount)}원)` : ''}`, 'skill', p.id);
+}
+
+function diceSkills(st: GameState, p: PlayerState, d: [number, number], ev: GameEvent[]) {
+  const s = skillOf(st, p);
+  if (!s) return;
+  const e = s.effect;
+  const sum = d[0] + d[1];
+  const dbl = d[0] === d[1];
+  if (e.kind === 'doubleBonus' && dbl) fireSkill(st, p, ev, '더블!', e.amount);
+  else if (e.kind === 'sumBonus' && e.sums.includes(sum)) fireSkill(st, p, ev, `주사위 합 ${sum}!`, e.amount);
+  else if (e.kind === 'lowRoll' && sum <= e.max) fireSkill(st, p, ev, `주사위 합 ${sum}!`, e.amount);
+  else if (e.kind === 'highRoll' && sum >= e.min) fireSkill(st, p, ev, `주사위 합 ${sum}!`, e.amount);
+  else if (e.kind === 'oddBonus' && sum % 2 === 1) fireSkill(st, p, ev, `홀수 ${sum}!`, e.amount);
+  else if (e.kind === 'evenBonus' && sum % 2 === 0 && !dbl) fireSkill(st, p, ev, `짝수 ${sum}!`, e.amount);
+  else if (e.kind === 'sameFace' && (d[0] === e.face || d[1] === e.face)) fireSkill(st, p, ev, `주사위 눈 ${e.face}!`, e.amount);
+}
+
+/** 이 플레이어가 증서를 살 때 내는 값 */
+export function priceFor(st: GameState, p: PlayerState, tile: number): number {
+  const base = TILES[tile].price ?? 0;
+  const e = eff(st, p, 'buyDiscount');
+  return e ? Math.round(base * (1 - e.pct / 100)) : base;
+}
+
+/** 은행에 팔 때 받는 값: 할인 스킬로 싸게 사는 말은 그만큼 싸게 판다(무한 차익 방지) */
+function saleFactor(st: GameState, p: PlayerState, what: 'land' | 'building') {
+  const e = what === 'land' ? eff(st, p, 'buyDiscount') : eff(st, p, 'buildDiscount');
+  return e ? 1 - e.pct / 100 : 1;
+}
+function landSale(st: GameState, p: PlayerState, tile: number) {
+  return Math.round((TILES[tile].price ?? 0) * saleFactor(st, p, 'land'));
+}
+function buildingSale(st: GameState, p: PlayerState, cost: number) {
+  return Math.round(cost * saleFactor(st, p, 'building'));
 }
 
 // ------------------------------------------------------------
@@ -290,6 +362,10 @@ function paySalary(st: GameState, p: PlayerState, ev: GameEvent[]) {
   p.laps++;
   ev.push({ type: 'salary', player: p.id, amount: SALARY });
   log(st, `${p.name}님이 출발지를 지나 월급 ${formatMoney(SALARY)}원을 받았습니다.`, 'money', p.id);
+  const sb = eff(st, p, 'salaryBonus');
+  if (sb) fireSkill(st, p, ev, '월급 보너스!', sb.amount);
+  const lj = eff(st, p, 'lapJackpot');
+  if (lj && p.laps % lj.every === 0) fireSkill(st, p, ev, `${p.laps}바퀴째!`, lj.amount);
 }
 
 function walk(st: GameState, p: PlayerState, steps: number, ev: GameEvent[]) {
@@ -323,11 +399,13 @@ function travelTo(st: GameState, p: PlayerState, target: number, ev: GameEvent[]
 function sendToIsland(st: GameState, p: PlayerState, ev: GameEvent[], reason: string) {
   ev.push({ type: 'move', player: p.id, path: [ISLAND_INDEX], mode: 'jump' });
   p.pos = ISLAND_INDEX;
-  p.islandTurns = ISLAND_TURNS;
+  const short = eff(st, p, 'islandShort');
+  p.islandTurns = short ? short.turns : ISLAND_TURNS;
   p.doubles = 0;
   p.freedRoll = false;
   ev.push({ type: 'island', player: p.id });
-  log(st, `🏝️ ${p.name}님이 ${reason}무인도에 갇혔습니다. (${ISLAND_TURNS}턴)`, 'danger', p.id);
+  log(st, `🏝️ ${p.name}님이 ${reason}무인도에 갇혔습니다. (${p.islandTurns}턴)`, 'danger', p.id);
+  if (short) fireSkill(st, p, ev, `무인도에 ${short.turns}턴만 갇혀요.`);
 }
 
 type DebtResume = 'next' | 'turnStart';
@@ -394,23 +472,23 @@ function sellPart(st: GameState, p: PlayerState, tile: number, part: 'all' | 'vi
   if (!o || o.owner !== p.id) throw new RuleError('소유하지 않은 부동산입니다.');
   let amount = 0;
   if (part === 'all') {
-    amount = propertyValue(tile, o);
+    amount = landSale(st, p, tile) + buildingSale(st, p, buildingValue(tile, o));
     delete st.props[String(tile)];
     log(st, `${p.name}님이 ${t.name}(건물 포함)을(를) 은행에 ${formatMoney(amount)}원에 팔았습니다.`, 'money', p.id);
   } else if (part === 'villa') {
     if (o.villas <= 0) throw new RuleError('별장이 없습니다.');
     o.villas--;
-    amount = t.villaCost!;
+    amount = buildingSale(st, p, t.villaCost!);
     log(st, `${p.name}님이 ${t.name}의 별장을 은행에 ${formatMoney(amount)}원에 팔았습니다.`, 'money', p.id);
   } else if (part === 'building') {
     if (!o.building) throw new RuleError('빌딩이 없습니다.');
     o.building = false;
-    amount = t.buildingCost!;
+    amount = buildingSale(st, p, t.buildingCost!);
     log(st, `${p.name}님이 ${t.name}의 빌딩을 은행에 ${formatMoney(amount)}원에 팔았습니다.`, 'money', p.id);
   } else {
     if (!o.hotel) throw new RuleError('호텔이 없습니다.');
     o.hotel = false;
-    amount = t.hotelCost!;
+    amount = buildingSale(st, p, t.hotelCost!);
     log(st, `${p.name}님이 ${t.name}의 호텔을 은행에 ${formatMoney(amount)}원에 팔았습니다.`, 'money', p.id);
   }
   p.cash += amount;
@@ -500,6 +578,11 @@ function nextTurn(st: GameState, ev: GameEvent[]) {
   st.pending = p.spaceTravel ? { kind: 'space' } : null;
   ev.push({ type: 'turn', player: p.id, round: st.round });
   log(st, `${p.name}님의 차례입니다.${p.islandTurns > 0 ? ` (무인도 ${p.islandTurns}턴 남음)` : ''}`, 'turn', p.id);
+  const cb = eff(st, p, 'comeback');
+  if (cb) {
+    const mine = totalAssets(st, p.id);
+    if (alivePlayers(st).every((o) => o.id === p.id || totalAssets(st, o.id) > mine)) fireSkill(st, p, ev, '꼴찌 위로금!', cb.amount);
+  }
   if (p.loan && st.round > p.loan.dueRound) {
     const amount = p.loan.amount;
     p.loan = null;
@@ -531,10 +614,22 @@ function finishStep(st: GameState, ev: GameEvent[]) {
 
 function resolveTile(st: GameState, p: PlayerState, ev: GameEvent[], depth = 0, opts: { freeSpace?: boolean } = {}) {
   const tile = TILES[p.pos];
+  // 약탈: 같은 칸에 있는 다른 플레이어에게서 받기
+  const loot = eff(st, p, 'landOnOthers');
+  if (loot && p.pos !== ISLAND_INDEX) {
+    const victims = alivePlayers(st).filter((o) => o.id !== p.id && o.pos === p.pos);
+    if (victims.length) {
+      fireSkill(st, p, ev, `${victims.map((v) => v.name).join(', ')}님에게서 ${formatMoney(loot.amount)}원씩!`);
+      for (const v of victims) forcePay(st, v, loot.amount, p.id, '약탈', ev);
+    }
+  }
   switch (tile.kind) {
-    case 'start':
+    case 'start': {
       log(st, `${p.name}님이 출발지에 도착했습니다.`, 'info', p.id);
+      const sl = eff(st, p, 'startLand');
+      if (sl) fireSkill(st, p, ev, '출발지에 딱 멈췄다!', sl.amount);
       break;
+    }
     case 'island':
       if (p.islandTurns === 0) sendToIsland(st, p, ev, '');
       break;
@@ -542,7 +637,10 @@ function resolveTile(st: GameState, p: PlayerState, ev: GameEvent[], depth = 0, 
       p.spaceTravel = true;
       p.doubles = 0;
       const col = ownership(st, COLUMBIA_INDEX);
-      if (opts.freeSpace) {
+      const sf = eff(st, p, 'spaceFree');
+      if (sf) {
+        fireSkill(st, p, ev, '탑승료 면제! 다음 차례에 원하는 곳으로 가요.', sf.amount);
+      } else if (opts.freeSpace) {
         log(st, `🚀 ${p.name}님이 초청장으로 무료 탑승! 다음 차례에 원하는 곳으로 갑니다.`, 'info', p.id);
       } else if (col && col.owner !== p.id) {
         log(st, `🚀 ${p.name}님이 컬럼비아호에 탑승합니다. 탑승료 ${formatMoney(SPACE_FEE)}원은 ${playerById(st, col.owner)?.name}님에게!`, 'info', p.id);
@@ -559,29 +657,55 @@ function resolveTile(st: GameState, p: PlayerState, ev: GameEvent[], depth = 0, 
         give(st, p, amount, '사회복지기금', ev, amount >= 300);
         ev.push({ type: 'fund', player: p.id, amount, receive: true });
         log(st, `🎁 ${p.name}님이 사회복지기금 ${formatMoney(amount)}원을 받았습니다!`, 'money', p.id);
+        const fb = eff(st, p, 'fundBonus');
+        if (fb) fireSkill(st, p, ev, '기금을 더 받아요!', Math.round((amount * fb.pct) / 100));
       } else log(st, `${p.name}님이 사회복지기금 수령처에 도착했지만 모인 기금이 없습니다.`, 'info', p.id);
       break;
     }
     case 'fundPay':
+      if (eff(st, p, 'fundExempt')) {
+        fireSkill(st, p, ev, '사회복지기금 납부 면제!');
+        break;
+      }
       log(st, `${p.name}님이 사회복지기금 ${formatMoney(FUND_PAY)}원을 냅니다.`, 'money', p.id);
       ev.push({ type: 'fund', player: p.id, amount: FUND_PAY, receive: false });
       chargeCurrent(st, p, FUND_PAY, 'fund', '사회복지기금', ev);
       break;
-    case 'key':
+    case 'key': {
+      const kb = eff(st, p, 'keyBonus');
+      if (kb) fireSkill(st, p, ev, '황금열쇠 칸 보너스!', kb.amount);
       drawCard(st, p, ev, depth);
       break;
+    }
     case 'city':
     case 'special': {
       const o = ownership(st, p.pos);
       if (!o) {
-        if (p.cash >= (tile.price ?? 0)) {
+        const el = eff(st, p, 'emptyLand');
+        if (el) fireSkill(st, p, ev, '주인 없는 땅 발견!', el.amount);
+        if (p.cash >= priceFor(st, p, p.pos)) {
           st.phase = 'buy';
           st.pending = { kind: 'buy', tile: p.pos };
         } else log(st, `${p.name}님은 ${tile.name}을(를) 살 돈이 부족합니다.`, 'info', p.id);
       } else if (o.owner === p.id) {
         log(st, `${p.name}님이 자신의 땅 ${tile.name}에 도착했습니다.`, 'info', p.id);
+        const ol = eff(st, p, 'ownLand');
+        if (ol) fireSkill(st, p, ev, '내 땅 도착 수당!', ol.amount);
       } else {
-        const amount = effectiveToll(st, p.pos, o);
+        let amount = effectiveToll(st, p.pos, o);
+        if (amount > 0) {
+          const dodge = eff(st, p, 'tollDodge');
+          if (dodge && RNG(100) < dodge.chance) {
+            fireSkill(st, p, ev, `${tile.name} 통행료 ${formatMoney(amount)}원을 피했다!`);
+            break;
+          }
+          const disc = eff(st, p, 'tollDiscount');
+          if (disc) {
+            const cut = Math.round((amount * disc.pct) / 100);
+            amount -= cut;
+            fireSkill(st, p, ev, `통행료 ${disc.pct}% 할인 (${formatMoney(cut)}원 절약)`);
+          }
+        }
         if (amount === 0) log(st, `${tile.name}은(는) 전반전이라 통행료가 없습니다.`, 'info', p.id);
         else if (p.waiverCards > 0) {
           st.phase = 'waiver';
@@ -597,7 +721,18 @@ function payToll(st: GameState, p: PlayerState, ownerId: string, tile: number, a
   const owner = playerById(st, ownerId)!;
   ev.push({ type: 'toll', from: p.id, to: ownerId, tile, amount, big: amount >= 800 });
   log(st, `💸 ${p.name}님이 ${owner.name}님의 ${TILES[tile].name}에 통행료 ${formatMoney(amount)}원을 냅니다.`, 'toll', p.id);
-  chargeCurrent(st, p, amount, ownerId, `${TILES[tile].name} 통행료`, ev);
+  // 받는 사람의 통행료 보너스 (은행이 추가 지급)
+  const tb = eff(st, owner, 'tollBonus');
+  if (tb && (!tb.specialOnly || TILES[tile].kind === 'special') && (tb.group == null || TILES[tile].group === tb.group)) {
+    fireSkill(st, owner, ev, `${TILES[tile].name} 통행료 ${tb.pct}% 추가!`, Math.round((amount * tb.pct) / 100));
+  }
+  const paid = chargeCurrent(st, p, amount, ownerId, `${TILES[tile].name} 통행료`, ev);
+  if (paid) tollCashback(st, p, amount, ev);
+}
+
+function tollCashback(st: GameState, p: PlayerState, amount: number, ev: GameEvent[]) {
+  const cb = eff(st, p, 'tollCashback');
+  if (cb) fireSkill(st, p, ev, `통행료 ${cb.pct}%를 돌려받아요.`, Math.round((amount * cb.pct) / 100));
 }
 
 function drawCard(st: GameState, p: PlayerState, ev: GameEvent[], depth: number) {
@@ -623,11 +758,16 @@ function drawCard(st: GameState, p: PlayerState, ev: GameEvent[], depth: number)
       give(st, p, e.amount, card.title, ev);
       break;
     case 'pay':
-      chargeCurrent(st, p, e.amount, 'bank', card.title, ev);
+      if (eff(st, p, 'cardShield')) fireSkill(st, p, ev, `「${card.title}」 지출을 막았다!`);
+      else chargeCurrent(st, p, e.amount, 'bank', card.title, ev);
       break;
-    case 'collectAll':
-      for (const o of alivePlayers(st)) if (o.id !== p.id) forcePay(st, o, e.amount, p.id, card.title, ev);
+    case 'collectAll': {
+      const bb = eff(st, p, 'birthdayBoost');
+      const amt = e.amount * (bb ? bb.mult : 1);
+      if (bb) fireSkill(st, p, ev, `모두에게서 ${formatMoney(amt)}원씩!`);
+      for (const o of alivePlayers(st)) if (o.id !== p.id) forcePay(st, o, amt, p.id, card.title, ev);
       break;
+    }
     case 'perBuilding': {
       if (!isLateGame(st)) {
         log(st, '전반전이라 건물 관련 세금은 부과되지 않습니다.', 'info', p.id);
@@ -635,7 +775,8 @@ function drawCard(st: GameState, p: PlayerState, ev: GameEvent[], depth: number)
       }
       const c = buildingCounts(st, p.id);
       const amount = c.villa * e.villa + c.building * e.building + c.hotel * e.hotel;
-      if (amount > 0) chargeCurrent(st, p, amount, 'bank', card.title, ev);
+      if (amount > 0 && eff(st, p, 'cardShield')) fireSkill(st, p, ev, `「${card.title}」 ${formatMoney(amount)}원을 막았다!`);
+      else if (amount > 0) chargeCurrent(st, p, amount, 'bank', card.title, ev);
       else log(st, `${p.name}님은 건물이 없어 낼 돈이 없습니다.`, 'info', p.id);
       break;
     }
@@ -735,6 +876,8 @@ export function applyAction(orig: GameState, actorId: string, action: GameAction
   const st: GameState = structuredClone(orig);
   st.heldCards ??= {};
   if (st.loanRequest === undefined) st.loanRequest = null;
+  if (st.settings.special === undefined) st.settings.special = false;
+  RNG = rng;
   const ev: GameEvent[] = [];
   try {
     assert(st.status === 'playing', '이미 종료된 게임입니다.');
@@ -760,6 +903,7 @@ export function applyAction(orig: GameState, actorId: string, action: GameAction
         st.dice = d;
         ev.push({ type: 'dice', player: actor.id, dice: d, double: dbl });
         log(st, `🎲 ${actor.name}님이 ${d[0]} + ${d[1]} = ${d[0] + d[1]}${dbl ? ' (더블!)' : ''}`, 'info', actor.id);
+        diceSkills(st, actor, d, ev);
 
         if (actor.islandTurns > 0) {
           if (dbl) {
@@ -772,6 +916,8 @@ export function applyAction(orig: GameState, actorId: string, action: GameAction
             st.turnStartedAt = Date.now();
           } else {
             actor.islandTurns--;
+            const ia = eff(st, actor, 'islandAllowance');
+            if (ia) fireSkill(st, actor, ev, '무인도 위로금!', ia.amount);
             log(st, actor.islandTurns > 0 ? `${actor.name}님은 무인도에서 탈출하지 못했습니다. (${actor.islandTurns}턴 남음)` : `${actor.name}님은 다음 차례에 무인도를 떠납니다.`, 'info', actor.id);
             nextTurn(st, ev);
           }
@@ -808,11 +954,13 @@ export function applyAction(orig: GameState, actorId: string, action: GameAction
         const t = TILES[tile];
         assert(isProperty(t) && !ownership(st, tile), '이미 소유자가 있습니다.');
         assert(actor.pos === tile, '해당 칸에 있지 않습니다.');
-        assert(actor.cash >= t.price!, '돈이 부족합니다.');
-        actor.cash -= t.price!;
+        const price = priceFor(st, actor, tile);
+        assert(actor.cash >= price, '돈이 부족합니다.');
+        actor.cash -= price;
         st.props[String(tile)] = { owner: actor.id, villas: 0, building: false, hotel: false, boughtTurn: st.turnCounter };
-        ev.push({ type: 'buy', player: actor.id, tile, price: t.price! }, { type: 'money', player: actor.id, delta: -t.price!, reason: `${t.name} 구매` });
-        log(st, `🏠 ${actor.name}님이 ${t.name}을(를) ${formatMoney(t.price!)}원에 구매했습니다.`, 'buy', actor.id);
+        ev.push({ type: 'buy', player: actor.id, tile, price }, { type: 'money', player: actor.id, delta: -price, reason: `${t.name} 구매` });
+        log(st, `🏠 ${actor.name}님이 ${t.name}을(를) ${formatMoney(price)}원에 구매했습니다.`, 'buy', actor.id);
+        if (price < t.price!) fireSkill(st, actor, ev, `${formatMoney(t.price! - price)}원 할인!`);
         st.phase = 'roll';
         st.pending = null;
         finishStep(st, ev);
@@ -841,7 +989,7 @@ export function applyAction(orig: GameState, actorId: string, action: GameAction
         assert(o && o.owner === actor.id, '내 땅이 아닙니다.');
         assert(TILES[tile].kind === 'city', '건물을 지을 수 없는 증서입니다.');
         assert(['villa', 'building', 'hotel'].includes(action.kind), '잘못된 건물입니다.');
-        const cost = buildCost(tile, o, action.kind);
+        const cost = buildCostFor(st, actor, tile, o, action.kind);
         assert(cost != null, action.kind === 'villa' ? '별장은 빌딩·호텔이 없는 땅에 최대 2채까지 지을 수 있습니다.' : '이미 같은 건물이나 더 큰 건물이 있습니다.');
         assert(actor.cash >= cost, '돈이 부족합니다.');
         actor.cash -= cost;
@@ -857,6 +1005,7 @@ export function applyAction(orig: GameState, actorId: string, action: GameAction
         ev.push({ type: 'build', player: actor.id, tile, kind: action.kind, cost }, { type: 'money', player: actor.id, delta: -cost, reason: '건설' });
         const label = action.kind === 'villa' ? `별장(${o.villas}채)` : action.kind === 'building' ? '빌딩' : '호텔';
         log(st, `🏗️ ${actor.name}님이 ${TILES[tile].name}에 ${label}을(를) 지었습니다. (${formatMoney(cost)}원 · 통행료 ${formatMoney(tollFor(tile, o))}원)`, 'build', actor.id);
+        if (eff(st, actor, 'buildDiscount')) fireSkill(st, actor, ev, '건설비 할인!');
         break;
       }
       case 'USE_WAIVER': {
@@ -921,6 +1070,7 @@ export function applyAction(orig: GameState, actorId: string, action: GameAction
         assert(actor.cash >= pd.amount, `현금이 ${formatMoney(pd.amount - actor.cash)}원 부족합니다.`);
         transfer(st, actor, pd.amount, pd.to, pd.reason, ev);
         log(st, `${actor.name}님이 ${formatMoney(pd.amount)}원을 냈습니다. (${pd.reason})`, 'money', actor.id);
+        if (String(pd.reason).endsWith('통행료')) tollCashback(st, actor, pd.amount, ev);
         afterDebtResolved(st, actor, pd.resume, ev);
         break;
       }

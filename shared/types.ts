@@ -79,7 +79,7 @@ export interface Trade extends TradeTerms {
 export interface LogEntry {
   t: number;
   text: string;
-  kind: 'info' | 'money' | 'buy' | 'build' | 'toll' | 'card' | 'turn' | 'trade' | 'danger' | 'system';
+  kind: 'info' | 'money' | 'buy' | 'build' | 'toll' | 'card' | 'turn' | 'trade' | 'danger' | 'system' | 'skill';
   player?: string;
 }
 
@@ -96,6 +96,8 @@ export interface GameSettings {
   turnTimeoutSec: number;
   /** 정식 규칙: 1라운드(전반전)는 땅만 사고, 건물·세금·특수증서 통행료는 2라운드(후반전)부터 */
   halves: boolean;
+  /** 스페셜 모드: 말마다 자동 발동 스킬이 있다 */
+  special: boolean;
 }
 
 export interface GameState {
@@ -166,6 +168,7 @@ export type GameEvent =
   | { type: 'space'; player: string; target: number }
   | { type: 'sell'; player: string; tile: number; amount: number }
   | { type: 'deed'; from: string; to: string; tile: number }
+  | { type: 'skill'; player: string; name: string; text: string; delta?: number }
   | { type: 'loan'; player: string; amount: number; status: 'requested' | 'approved' | 'rejected' | 'repaid' | 'forced' }
   | { type: 'trade'; trade: Trade }
   | { type: 'bankrupt'; player: string }

@@ -4,6 +4,8 @@ import { useApp } from '../store';
 import { PageShell } from '../components/ui';
 import { CARDS, FUND_PAY, ISLAND_TURNS, LOAN_MAX, SALARY, SPACE_FEE, START_CASH, START_CASH_2P, TILES, formatMoney, GROUP_COLORS, GROUP_NAMES } from '@shared/board';
 import { PresetSvg } from '../components/Piece';
+import { PIECES } from '@shared/pieces';
+import { CUSTOM_SKILL, SKILLS } from '@shared/skills';
 import { sound } from '../sound';
 
 const TUTORIAL = [
@@ -19,7 +21,7 @@ const TUTORIAL = [
 
 export default function Rules() {
   const { go } = useApp();
-  const [tab, setTab] = useState<'tutorial' | 'rules' | 'board' | 'cards'>('tutorial');
+  const [tab, setTab] = useState<'tutorial' | 'rules' | 'board' | 'cards' | 'skills'>('tutorial');
   const [step, setStep] = useState(0);
   const cities = TILES.filter((t) => t.kind === 'city');
   const specials = TILES.filter((t) => t.kind === 'special');
@@ -32,6 +34,7 @@ export default function Rules() {
             ['rules', '전체 규칙'],
             ['board', '도시 정보'],
             ['cards', '황금열쇠'],
+            ['skills', '말 스킬'],
           ] as const
         ).map(([k, l]) => (
           <button
@@ -190,6 +193,36 @@ export default function Rules() {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {tab === 'skills' && (
+        <div>
+          <div className="panel mb-4 p-4 text-sm leading-relaxed text-white/80">
+            <b className="text-fuchsia-200">✨ 스페셜 모드</b>에서는 말마다 스킬이 하나씩 있어요. 직접 누르는 게 아니라 <b>조건이 맞을 때마다 자동으로</b> 발동합니다. 일반 모드에서는 스킬이 없어요. 은행에서 받는 돈은 다른 플레이어의 돈이 아니라 은행에서 나옵니다.
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {PIECES.map((p) => (
+              <div key={p.id} className="panel flex items-center gap-3 p-3">
+                <PresetSvg id={p.id} size={48} />
+                <div className="min-w-0">
+                  <div className="text-xs text-white/50">
+                    {p.name} · {p.category}
+                  </div>
+                  <div className="font-bold text-fuchsia-200">{SKILLS[p.id]?.name}</div>
+                  <div className="text-xs text-white/70">{SKILLS[p.id]?.desc}</div>
+                </div>
+              </div>
+            ))}
+            <div className="panel flex items-center gap-3 p-3">
+              <div className="grid h-12 w-12 place-items-center text-3xl">🎨</div>
+              <div>
+                <div className="text-xs text-white/50">직접 그린 말</div>
+                <div className="font-bold text-fuchsia-200">{CUSTOM_SKILL.name}</div>
+                <div className="text-xs text-white/70">{CUSTOM_SKILL.desc}</div>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
