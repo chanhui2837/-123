@@ -210,7 +210,17 @@ export function runEngineTests() {
     // 파산
     const rich = structuredClone(st);
     P(rich, 'A').cash = 600;
-    check('갚을 수 있으면 파산 거부', !act(rich, 'A', { type: 'BANKRUPT' }).ok);
+    const vol = act(rich, 'A', { type: 'BANKRUPT' });
+    check('갚을 수 있어도 스스로 파산 가능 (자산은 채권자에게)', vol.ok && vol.state.status === 'finished' && P(vol.state, 'B').cash > START_CASH_2P, vol.error);
+    // 자동 매각 후 지불 (뉴욕+호텔 135만, 타이베이+별장 10만 → 부족한 150만 마련)
+    const ast = structuredClone(st);
+    P(ast, 'A').cash = 600;
+    const au = act(ast, 'A', { type: 'PAY_DEBT', auto: true });
+    check('자동으로 팔아서 내기', au.ok && au.state.phase !== 'debt' && P(au.state, 'A').cash >= 0 && P(au.state, 'B').cash === START_CASH_2P + 2000, au.error);
+    check('자동 매각: 필요한 만큼만 팔고 남은 땅은 유지', au.ok && P(au.state, 'A').cash < 600 && ownedTiles(au.state, 'A').length >= 0);
+    const poor = structuredClone(st);
+    delete poor.props['37'];
+    check('모두 팔아도 모자라면 자동 지불 거부', !act(poor, 'A', { type: 'PAY_DEBT', auto: true }).ok);
     P(st, 'A').cash = 0;
     delete st.props['37'];
     const b2 = act(st, 'A', { type: 'BANKRUPT' });
@@ -247,7 +257,11 @@ export function runEngineTests() {
     st = act(st, 'A', { type: 'PAY_DEBT' }).state;
     check('상환 후 원래대로 굴리기 단계', st.current === 0 && st.phase === 'roll' && P(st, 'A').cash === 100);
     const all = act(act(act(game(3), 'A', { type: 'REQUEST_LOAN', amount: 300 }).state, 'B', { type: 'RESPOND_LOAN', accept: false }).state, 'C', { type: 'RESPOND_LOAN', accept: false }).state;
-    check('모두 반대 → 거절, 다시 신청 가능', !all.loanRequest && !P(all, 'A').loanUsed);
+    check('모두 반대 → 거절, 대출 기회는 남음', !all.loanRequest && !P(all, 'A').loanUsed);
+    check('거절된 차례에는 다시 신청 불가 (반복 신청 방지)', !act(all, 'A', { type: 'REQUEST_LOAN', amount: 300 }).ok);
+    const later = structuredClone(all);
+    later.turnCounter++;
+    check('다음 차례에는 다시 신청 가능', act(later, 'A', { type: 'REQUEST_LOAN', amount: 300 }).ok);
   }
   // 12. 반액대매출·카드 매각
   {

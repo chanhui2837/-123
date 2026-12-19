@@ -1397,6 +1397,11 @@ export function applyAction(orig: GameState, actorId: string, action: GameAction
       case 'PAY_DEBT': {
         assert(isTurn && st.phase === 'debt' && st.pending?.kind === 'debt', '갚을 빚이 없습니다.');
         const pd = st.pending as any;
+        if (action.auto && actor.cash < pd.amount) {
+          assert(actor.cash + liquidationValue(st, actor.id) >= pd.amount, '모두 팔아도 모자랍니다. 대출을 받거나 파산을 선언하세요.');
+          log(st, `🏦 ${actor.name}님이 부족한 ${formatMoney(pd.amount - actor.cash)}원을 마련하려고 자산을 자동으로 팝니다. (통행료 낮은 곳·건물부터)`, 'money', actor.id);
+          autoLiquidate(st, actor, pd.amount, ev);
+        }
         assert(actor.cash >= pd.amount, `현금이 ${formatMoney(pd.amount - actor.cash)}원 부족합니다.`);
         transfer(st, actor, pd.amount, pd.to, pd.reason, ev);
         log(st, `${actor.name}님이 ${formatMoney(pd.amount)}원을 냈습니다. (${pd.reason})`, 'money', actor.id);
@@ -1407,7 +1412,6 @@ export function applyAction(orig: GameState, actorId: string, action: GameAction
       case 'BANKRUPT': {
         assert(isTurn && st.phase === 'debt' && st.pending?.kind === 'debt', '지금은 파산 선언을 할 수 없습니다.');
         const pd = st.pending;
-        assert(actor.cash + liquidationValue(st, actor.id) < pd.amount, '자산을 팔면 갚을 수 있습니다. 먼저 매각하세요.');
         assert(!st.loanRequest || st.loanRequest.player !== actor.id, '대출 신청에 대한 답을 기다리는 중입니다.');
         autoLiquidate(st, actor, Number.MAX_SAFE_INTEGER, ev);
         if (actor.cash > 0) transfer(st, actor, actor.cash, pd.to, pd.reason, ev);
@@ -1421,6 +1425,7 @@ export function applyAction(orig: GameState, actorId: string, action: GameAction
         assert(ownTurnFree, '내 차례에만 대출을 신청할 수 있습니다.');
         assert(!actor.loanUsed, '대출은 게임 중 한 번만 받을 수 있습니다.');
         assert(!st.loanRequest, '이미 대출 신청이 진행 중입니다.');
+        assert(actor.loanDeniedTurn !== st.turnCounter, '이번 차례에는 대출이 이미 거절됐어요. 다음 차례에 다시 신청할 수 있어요.');
         const amount = Math.floor(Number(action.amount));
         assert(amount >= 10 && amount <= LOAN_MAX, `대출은 1만원~${formatMoney(LOAN_MAX)}원까지 가능합니다.`);
         st.loanRequest = { id: `loan${st.turnCounter}-${Math.floor(Math.random() * 1e6).toString(36)}`, player: actor.id, amount, responses: {}, createdAt: Date.now() };
@@ -1446,6 +1451,7 @@ export function applyAction(orig: GameState, actorId: string, action: GameAction
           log(st, `${actor.name}님이 ${borrower.name}님의 대출에 반대했습니다.`, 'info', actor.id);
           if (alivePlayers(st).filter((p) => p.id !== borrower.id).every((p) => lr.responses[p.id] === false)) {
             st.loanRequest = null;
+            borrower.loanDeniedTurn = st.turnCounter;
             ev.push({ type: 'loan', player: borrower.id, amount: lr.amount, status: 'rejected' });
             log(st, `❌ 모두 반대해서 ${borrower.name}님의 대출이 거절되었습니다.`, 'danger', borrower.id);
           }
@@ -1745,6 +1751,7 @@ export function expireLoanRequest(orig: GameState, maxAgeMs: number): ApplyResul
   const st: GameState = structuredClone(orig);
   const p = playerById(st, lr.player)!;
   st.loanRequest = null;
+  p.loanDeniedTurn = st.turnCounter;
   log(st, `⌛ 동의한 사람이 없어 ${p.name}님의 대출 신청이 취소되었습니다.`, 'danger', p.id);
   st.version++;
   return { ok: true, state: st, events: [{ type: 'loan', player: p.id, amount: lr.amount, status: 'rejected' }] };

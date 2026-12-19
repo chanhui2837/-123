@@ -137,6 +137,8 @@ export default function GamePage({ gameId }: { gameId: string }) {
   }, [itemPop]);
   const [showLoan, setShowLoan] = useState(false);
   const [loanAmt, setLoanAmt] = useState(50);
+  // 입력칸 글자 (만원 단위). 칸을 비우거나 고치는 중에도 값이 튀지 않게 문자열로 둔다
+  const [loanText, setLoanText] = useState('');
 
   const serverRef = useRef<GameState | null>(null);
   const queue = useRef<Msg[]>([]);
@@ -751,20 +753,32 @@ export default function GamePage({ gameId }: { gameId: string }) {
             </div>
           </div>
         )}
+        {need > 0 && meP.cash + liq >= pending.amount && (
+          <button
+            className="btn-primary mb-2 w-full"
+            disabled={!canAct || st.loanRequest?.player === meId}
+            onClick={() => {
+              if (confirm(`부족한 ${formatMoney(need)}원을 마련하려고 통행료가 낮은 곳의 건물부터 은행에 팔고(산 값), 모자라면 땅도 팔아요. 진행할까요?`)) act({ type: 'PAY_DEBT', auto: true });
+            }}
+          >
+            🏦 자동으로 팔아서 내기
+          </button>
+        )}
         <div className="flex gap-2">
           <button className="btn-green flex-1" disabled={!canAct || need > 0} onClick={() => act({ type: 'PAY_DEBT' })}>
             지불하기
           </button>
-          {!meP.loanUsed && !st.loanRequest && (
+          {!meP.loanUsed && !st.loanRequest && meP.loanDeniedTurn !== st.turnCounter && (
             <button className="btn-blue px-3" disabled={!canAct} onClick={() => setShowLoan(true)}>
               💳 대출
             </button>
           )}
           <button
             className="btn-red"
-            disabled={!canAct || meP.cash + liq >= pending.amount || st.loanRequest?.player === meId}
+            disabled={!canAct || st.loanRequest?.player === meId}
             onClick={() => {
-              if (confirm('정말 파산을 선언할까요? 게임에서 탈락합니다.')) act({ type: 'BANKRUPT' });
+              const can = meP.cash + liq >= pending.amount;
+              if (confirm(can ? '자산을 팔면 갚을 수 있는데도 파산할까요? 가진 자산을 모두 팔아 빚을 진 상대에게 넘기고 게임에서 탈락합니다.' : '정말 파산을 선언할까요? 게임에서 탈락합니다.')) act({ type: 'BANKRUPT' });
             }}
           >
             파산
@@ -1045,37 +1059,68 @@ export default function GamePage({ gameId }: { gameId: string }) {
               남은 대출 <b className="text-gold-300">{formatMoney(meP.loan.amount)}</b> · {meP.loan.dueRound}라운드까지 갚아야 해요. 기한이 지나면 차례가 시작될 때 강제로 갚게 됩니다.
             </div>
             <div className="flex items-center gap-2">
-              <input className="input" type="number" step={0.1} min={0.1} value={loanAmt / 10} onChange={(e) => setLoanAmt(Math.max(1, Math.round(Number(e.target.value) * 10)))} />
-              <span className="text-sm text-white/60">만원</span>
+              <input className="input" inputMode="decimal" placeholder={`${meP.loan.amount / 10}`} value={loanText} onChange={(e) => setLoanText(e.target.value.replace(/[^0-9.]/g, ''))} />
+              <span className="shrink-0 text-sm text-white/60">만원</span>
             </div>
-            <button
-              className="btn-primary w-full"
-              disabled={!canAct || loanAmt > meP.cash}
-              onClick={async () => {
-                if (await act({ type: 'REPAY_LOAN', amount: Math.min(loanAmt, meP.loan!.amount) })) setShowLoan(false);
-              }}
-            >
-              갚기
-            </button>
+            {(() => {
+              const amt = Math.min(meP.loan!.amount, Math.round((loanText === '' ? meP.loan!.amount / 10 : Number(loanText)) * 10));
+              const bad = !(amt >= 1) || amt > meP.cash;
+              return (
+                <button
+                  className="btn-primary w-full"
+                  disabled={!canAct || bad}
+                  onClick={async () => {
+                    if (await act({ type: 'REPAY_LOAN', amount: amt })) {
+                      setShowLoan(false);
+                      setLoanText('');
+                    }
+                  }}
+                >
+                  {amt > meP.cash ? `현금 부족 (${formatMoney(meP.cash)})` : `${formatMoney(amt || 0)}원 갚기`}
+                </button>
+              );
+            })()}
           </div>
         ) : (
           <div className="space-y-3">
             <p className="text-sm text-white/70">
               게임 중 <b>한 번만</b>, 최대 <b>{formatMoney(LOAN_MAX)}원</b>까지 빌릴 수 있어요. 다른 플레이어 <b>한 명 이상이 동의</b>해야 하고, <b>3라운드 안에</b> 나눠서 또는 한 번에 갚아야 합니다.
             </p>
-            <div className="flex items-center gap-2">
-              <input className="input" type="number" step={1} min={1} max={100} value={loanAmt / 10} onChange={(e) => setLoanAmt(Math.max(10, Math.min(LOAN_MAX, Math.round(Number(e.target.value) * 10))))} />
-              <span className="text-sm text-white/60">만원</span>
+            <div className="grid grid-cols-4 gap-1.5">
+              {[10, 30, 50, 100].map((m) => (
+                <button key={m} className={`rounded-lg py-2 text-sm font-bold ${loanText === String(m) ? 'bg-gold-500 text-ink-950' : 'bg-white/5'}`} onClick={() => setLoanText(String(m))}>
+                  {m}만
+                </button>
+              ))}
             </div>
-            <button
-              className="btn-primary w-full"
-              disabled={!canAct}
-              onClick={async () => {
-                if (await act({ type: 'REQUEST_LOAN', amount: loanAmt })) setShowLoan(false);
-              }}
-            >
-              대출 신청 ({formatMoney(loanAmt)}원)
-            </button>
+            <div className="flex items-center gap-2">
+              <input className="input" inputMode="numeric" placeholder="빌릴 금액 (1~100)" value={loanText} onChange={(e) => setLoanText(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))} />
+              <span className="shrink-0 text-sm text-white/60">만원</span>
+            </div>
+            {(() => {
+              const amt = Math.round(Number(loanText || 0) * 10);
+              const ok = amt >= 10 && amt <= LOAN_MAX;
+              const denied = meP.loanDeniedTurn === st.turnCounter;
+              return (
+                <>
+                  {loanText !== '' && !ok && <div className="text-xs text-rose-300">1만원~{formatMoney(LOAN_MAX)}원 사이로 입력해 주세요.</div>}
+                  {denied && <div className="text-xs text-amber-200">이번 차례에는 이미 거절됐어요. 다음 차례에 다시 신청할 수 있어요.</div>}
+                  <button
+                    className="btn-primary w-full"
+                    disabled={!canAct || !ok || denied}
+                    onClick={async () => {
+                      if (!confirm(`정말 ${formatMoney(amt)}원을 빌릴까요? 대출은 게임 중 한 번만 받을 수 있어요.`)) return;
+                      if (await act({ type: 'REQUEST_LOAN', amount: amt })) {
+                        setShowLoan(false);
+                        setLoanText('');
+                      }
+                    }}
+                  >
+                    {ok ? `${formatMoney(amt)}원 대출 신청` : '금액을 입력하세요'}
+                  </button>
+                </>
+              );
+            })()}
           </div>
         )}
       </Modal>

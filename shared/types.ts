@@ -46,6 +46,8 @@ export interface PlayerState {
   landsBought: number;
   /** 마지막으로 아이템을 쓴 턴 번호 (한 차례에 1장) */
   itemUsedTurn: number;
+  /** 대출을 거절당한 턴 (같은 차례에 다시 신청 불가) */
+  loanDeniedTurn?: number;
   /** 장착한 펫 (일반·스페셜 모두 작동) */
   pet?: string | null;
   /** 이번 게임에서 번 코인 (게임이 끝나면 계정에 지급) */
@@ -175,7 +177,7 @@ export type GameAction =
   | { type: 'USE_WAIVER' }
   | { type: 'SPACE_TRAVEL'; target: number }
   | { type: 'SELL'; tile: number; part: 'all' | 'villa' | 'building' | 'hotel' }
-  | { type: 'PAY_DEBT' }
+  | { type: 'PAY_DEBT'; auto?: boolean }
   | { type: 'BANKRUPT' }
   | ({ type: 'PROPOSE_TRADE'; to: string } & TradeTerms)
   | ({ type: 'COUNTER_TRADE'; tradeId: string } & TradeTerms)
