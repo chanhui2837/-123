@@ -140,6 +140,43 @@ export const SKILLS: Record<string, SkillDef> = {
   worldtree: SX('건설', '생명의 뿌리', '월급 +10만원, 출발지를 지날 때·내 도시에 멈출 때 무료 건설, 후반전 도시를 사면 별장이 항상 지어져요.', '내는 통행료 +40%, 황금열쇠 칸에 멈추면 10만원.', [{ kind: 'salaryBonus', amount: 100 }, { kind: 'lapBuild' }, { kind: 'ownLandUpgrade' }, { kind: 'buyFreeVilla', chance: 100 }], [{ kind: 'tollUp', pct: 40 }, { kind: 'keyFine', amount: 100 }]),
   throne: SX('돈', '천하통일', '받는 통행료 +50%, 더블이면 무작위 상대를 얼리고, 공격을 모두 튕겨내요.', '월급을 받지 못하고, 무인도에 가면 30만원.', [{ kind: 'tollBonus', pct: 50 }, { kind: 'doublePunish', action: 'freeze' }, { kind: 'attackShield' }], [{ kind: 'salaryCut', amount: 200 }, { kind: 'islandFine', amount: 300 }]),
   ricecooker: S('돈', '취사 완료', '2바퀴째마다 밥솥 보너스 15만원을 받아요.', { kind: 'lapJackpot', every: 2, amount: 150 }),
+  // ================= 추가 말 30종 (등급별 +5, 총 81종) =================
+  // 일반 (무료 기본 말)
+  paperplane: S('이동', '바람 타기', '주사위 합이 4면 한 번 더 굴려요.', { kind: 'sumExtraRoll', sums: [4] }),
+  compass: S('아이템', '보물 탐지', '황금열쇠 칸에 멈추면 아이템 카드를 1장 받아요.', { kind: 'itemOnKey' }),
+  kite: S('이동', '한 줄 더', '주사위 합이 9면 한 번 더 굴려요.', { kind: 'sumExtraRoll', sums: [9] }),
+  drone: S('이동', '호버링', '더블이 나오면 1칸 더 가요.', { kind: 'stepBonus', when: 'double', steps: 1 }),
+  beehive: S('공격', '벌떼 습격', '땅을 4개 살 때마다 25% 확률로 무작위 상대 1명을 얼려요.', { kind: 'buyStreak', every: 4, chance: 25, action: 'freeze' }),
+  // 희귀
+  cactus: SX('공격', '사막의 가시', '통행료를 낼 때 20% 확률로 땅 주인을 얼리고, 15% 확률로 통행료를 안 내요.', '황금열쇠 칸에 멈추면 가시에 찔려 2만원 벌금.', [{ kind: 'payPunish', chance: 20, action: 'freeze' }, { kind: 'tollDodge', chance: 15 }], [{ kind: 'keyFine', amount: 20 }]),
+  mailbox: SX('돈', '특급 배달', '출발지를 지날 때마다 3만원을 받아요.', '배달 상자 수리비로 땅을 살 때 5%를 더 내요.', [{ kind: 'lapJackpot', every: 1, amount: 30 }], [{ kind: 'buyTax', pct: 5 }]),
+  umbrella: SX('이동', '빗방울 피하기', '무인도에 가게 돼도 50% 확률로 갇히지 않고, 주사위 합이 7이면 3만원을 받아요.', '우산이 무거워 내는 통행료가 5% 늘어요.', [{ kind: 'islandDodge', chance: 50 }, { kind: 'sumBonus', sums: [7], amount: 30 }], [{ kind: 'tollUp', pct: 5 }]),
+  lantern: SX('이동', '불빛 길잡이', '더블이 나오면 1칸 더 가고, 무인도에 1턴만 갇혀요.', '기름값으로 월급이 2만원 줄어요.', [{ kind: 'stepBonus', when: 'double', steps: 1 }, { kind: 'islandShort', turns: 1 }], [{ kind: 'salaryCut', amount: 20 }]),
+  bell: SX('공격', '종소리', '내 땅에 통행료를 낸 상대를 20% 확률로 얼리고, 더블이면 2만원을 받아요.', '무인도에 가면 종이 깨져 3만원.', [{ kind: 'tollPunish', chance: 20, action: 'freeze' }, { kind: 'doubleBonus', amount: 20 }], [{ kind: 'islandFine', amount: 30 }]),
+  // 에픽
+  genie: SX('이동', '소원 성취', '무인도에 1턴만 갇히고, 우주여행 탑승료가 면제되며 도착하면 5만원을 받고, 더블이면 2칸 더 가요.', '램프를 닦느라 월급이 4만원 줄어요.', [{ kind: 'islandShort', turns: 1 }, { kind: 'spaceFree', amount: 50 }, { kind: 'stepBonus', when: 'double', steps: 2 }], [{ kind: 'salaryCut', amount: 40 }]),
+  meteor: SX('공격', '유성 낙하', '땅을 2개 살 때마다 50% 확률로 무작위 상대 1명을 무인도로 보내요.', '땅을 살 때 유성 파편세 8%를 더 내요.', [{ kind: 'buyStreak', every: 2, chance: 50, action: 'island' }], [{ kind: 'buyTax', pct: 8 }]),
+  kettle: SX('돈', '따뜻한 보온', '월급을 4만원 더 받고, 2바퀴째마다 4만원을 더 받아요.', '무인도에 가면 주전자가 식어 3만원을 내요.', [{ kind: 'salaryBonus', amount: 40 }, { kind: 'lapJackpot', every: 2, amount: 40 }], [{ kind: 'islandFine', amount: 30 }]),
+  fortress: SX('방어', '철옹성', '반액대매출·철거·강제 인수로부터 땅을 지키고, 무인도에 1턴만 갇혀요.', '성을 지으느라 땅을 살 때 8%를 더 내요.', [{ kind: 'propertyGuard' }, { kind: 'islandShort', turns: 1 }], [{ kind: 'buyTax', pct: 8 }]),
+  kaleidoscope: SX('아이템', '알록달록', '아이템 카드를 4장까지 가지고, 땅을 살 때 20% 확률로 아이템을 1장 더 받고, 쓴 카드가 25% 확률로 남아요.', '황금열쇠 칸에 멈추면 정신이 어지러워 4만원 벌금.', [{ kind: 'itemBag', slots: 4, extra: 20 }, { kind: 'itemRecycle', chance: 25 }], [{ kind: 'keyFine', amount: 40 }]),
+  // 신화
+  clocktower: SX('이동', '정각 종소리', '주사위 합이 4·6·8이면 한 번 더 굴리고, 월급을 4만원 더 받아요.', '매 시각 종을 쳐야 해서 무인도에 1턴 더 갇혀요.', [{ kind: 'sumExtraRoll', sums: [4, 6, 8] }, { kind: 'salaryBonus', amount: 40 }], [{ kind: 'islandExtra', turns: 1 }]),
+  armillary: SX('이동', '별자리 항로', '우주여행이 공짜이고 도착하면 15만원, 더블 3번이면 우주정거장, 무인도에는 1턴만 갇혀요.', '별의 무게로 내는 통행료가 25% 늘어요.', [{ kind: 'spaceFree', amount: 150 }, { kind: 'tripleSpace' }, { kind: 'islandShort', turns: 1 }], [{ kind: 'tollUp', pct: 25 }]),
+  thunderdrum: SX('공격', '천둥 북소리', '내 땅에 통행료를 낸 상대를 35% 확률로 무인도로 보내고, 더블이면 무작위 상대 1명을 얼려요.', '무인도에 가면 북이 젖어 15만원.', [{ kind: 'tollPunish', chance: 35, action: 'island' }, { kind: 'doublePunish', action: 'freeze' }], [{ kind: 'islandFine', amount: 150 }]),
+  vine: SX('건설', '쑥쑥 성장', '후반전에 출발지를 지날 때마다 내 도시에 무료 건설하고, 내 도시에 멈추면 건물 한 단계를 무료로 올려요.', '덩굴이 자라느라 땅을 살 때 15%를 더 내요.', [{ kind: 'lapBuild' }, { kind: 'ownLandUpgrade' }], [{ kind: 'buyTax', pct: 15 }]),
+  jewelbox: SX('아이템', '보석 잔치', '더블이면 아이템 카드를 받고, 황금열쇠 칸에서도 아이템을 받으며, 아이템을 4장까지 가지되 땅을 살 때 50% 확률로 1장 더 받아요.', '보석을 훔쳐 갈까 봐 무인도에 가면 15만원.', [{ kind: 'itemOnDouble' }, { kind: 'itemOnKey' }, { kind: 'itemBag', slots: 4, extra: 50 }], [{ kind: 'islandFine', amount: 150 }]),
+  // 전설
+  tralalero: SX('이동', '파도 질주', '더블이면 4칸 더 가고, 주사위 합이 7이면 한 번 더 굴리며, 내 땅에 통행료를 낸 상대를 30% 확률로 무인도로 보내요.', '젖은 스니커즈로 무인도에 가면 35만원, 내는 통행료가 20% 늘어요.', [{ kind: 'stepBonus', when: 'double', steps: 4 }, { kind: 'sumExtraRoll', sums: [7] }, { kind: 'tollPunish', chance: 30, action: 'island' }], [{ kind: 'islandFine', amount: 350 }, { kind: 'tollUp', pct: 20 }]),
+  phoenixwing: SX('이동', '불사 비행', '무인도에 가게 돼도 70% 확률로 갇히지 않고 1턴만 갇히며, 우주여행이 공짜이고 도착하면 15만원을 받아요.', '불꽃을 유지하느라 월급이 10만원 줄어요.', [{ kind: 'islandDodge', chance: 70 }, { kind: 'islandShort', turns: 1 }, { kind: 'spaceFree', amount: 150 }], [{ kind: 'salaryCut', amount: 100 }]),
+  midas: SX('돈', '황금의 손길', '받는 통행료가 40% 늘고, 더블이면 5만원, 출발지를 지날 때마다 5만원을 받아요.', '황금열쇠 칸에 멈추면 황금이 굳어 15만원 벌금.', [{ kind: 'tollBonus', pct: 40 }, { kind: 'doubleBonus', amount: 50 }, { kind: 'lapJackpot', every: 1, amount: 50 }], [{ kind: 'keyFine', amount: 150 }]),
+  dragonarmor: SX('방어', '용린 방패', '상대의 공격 아이템·스킬을 튕겨내고, 반액대매출·철거·인수로부터 땅을 지키며, 25% 확률로 통행료를 안 내요.', '갑옷이 무거워 무인도에 2턴 더 갇혀요.', [{ kind: 'attackShield' }, { kind: 'propertyGuard' }, { kind: 'tollDodge', chance: 25 }], [{ kind: 'islandExtra', turns: 2 }]),
+  blackpearl: SX('공격', '심해의 약탈', '지나치거나 같은 칸에 멈춘 상대의 아이템을 빼앗고, 상대 땅에 멈추면 35% 확률로 강제 인수해요.', '현상금이 걸려 내는 통행료가 30% 늘어요.', [{ kind: 'passSteal' }, { kind: 'landSteal' }, { kind: 'takeover', chance: 35 }], [{ kind: 'tollUp', pct: 30 }]),
+  // 초월
+  tungsahur: SX('공격', '켄통안 강타', '땅을 2개 살 때마다 무작위 상대 1명의 건물을 부수고, 내 땅에 통행료를 낸 상대를 40% 확률로 무인도로 보내며, 더블이면 무작위 상대 1명을 얼려요.', '세 번 불러도 안 나오면 방망이가 날아와요. 무인도에 가면 50만원, 내는 통행료가 35% 늘어요.', [{ kind: 'buyStreak', every: 2, chance: 100, action: 'demolish' }, { kind: 'tollPunish', chance: 40, action: 'island' }, { kind: 'doublePunish', action: 'freeze' }], [{ kind: 'islandFine', amount: 500 }, { kind: 'tollUp', pct: 35 }]),
+  sunpalace: SX('건설', '찬란한 태양', '받는 통행료가 45% 늘고, 월급을 10만원 더 받고, 후반전에 출발지를 지날 때마다 무료 건설하고, 내 도시에 멈추면 건물 한 단계를 무료로 올려요.', '해가 지면 기운이 빠져 내는 통행료가 35% 늘고 무인도에 2턴 더 갇혀요.', [{ kind: 'tollBonus', pct: 45 }, { kind: 'salaryBonus', amount: 100 }, { kind: 'lapBuild' }, { kind: 'ownLandUpgrade' }], [{ kind: 'tollUp', pct: 35 }, { kind: 'islandExtra', turns: 2 }]),
+  voiddice: SX('이동', '운명의 굴림', '주사위 합이 6·7·8·9이면 한 번 더 굴리고, 더블이면 2칸 더 가며 무작위 상대 1명을 얼려요.', '공허가 주사위를 삼켜 월급을 15만원 덜 받고 무인도에 1턴 더 갇혀요.', [{ kind: 'sumExtraRoll', sums: [6, 7, 8, 9] }, { kind: 'stepBonus', when: 'double', steps: 2 }, { kind: 'doublePunish', action: 'freeze' }], [{ kind: 'salaryCut', amount: 150 }, { kind: 'islandExtra', turns: 1 }]),
+  archangel: SX('방어', '성스러운 가호', '상대의 공격 아이템·스킬을 튕겨내고 땅을 지키며, 45% 확률로 통행료를 안 내고, 무인도에 1턴만 갇혀요.', '천사의 탈을 쓰느라 황금열쇠 칸에 멈추면 15만원 벌금, 월급이 10만원 줄어요.', [{ kind: 'attackShield' }, { kind: 'propertyGuard' }, { kind: 'tollDodge', chance: 45 }, { kind: 'islandShort', turns: 1 }], [{ kind: 'keyFine', amount: 150 }, { kind: 'salaryCut', amount: 100 }]),
+  starmap: SX('아이템', '은하 항로', '출발지를 지날 때마다 아이템 카드를 받고, 우주여행이 공짜이며 도착하면 25만원을 받고, 무인도에 가게 돼도 60% 확률로 갇히지 않고 1턴만 갇혀요.', '별길을 열느라 내는 통행료가 40% 늘고 땅을 살 때 20%를 더 내요.', [{ kind: 'itemOnLap', every: 1 }, { kind: 'spaceFree', amount: 250 }, { kind: 'islandDodge', chance: 60 }, { kind: 'islandShort', turns: 1 }], [{ kind: 'tollUp', pct: 40 }, { kind: 'buyTax', pct: 20 }]),
 };
 
 /** 직접 그린 말의 기본 스킬 */

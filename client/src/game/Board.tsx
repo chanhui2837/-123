@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { GROUP_COLORS, TILES, formatMoney, type TileDef } from '@shared/board';
+import { petById } from '@shared/shop';
 import type { Ownership, PlayerState } from '@shared/types';
 import { pct, pieceSpot, tileRect, TOTAL, CORNER } from './layout';
 import { SpecialIcon, Villa, Building, Hotel } from './TileArt';
@@ -318,6 +319,55 @@ export function Board({
               );
             })}
           </AnimatePresence>
+
+          {/* 펫: 말 옆·뒤에서 통통 뛰며 살짝 늦게 따라온다 (파산한 플레이어는 alive에서 빠지므로 함께 사라짐) */}
+          {alive.map((p) => {
+            const pet = petById(p.pet);
+            if (!pet) return null;
+            const a = anim[p.id] ?? { pos: p.pos, step: 0, mode: 'none' as const };
+            const group = byTile.get(a.pos) ?? [p];
+            const slot = group.findIndex((x) => x.id === p.id);
+            const spot = pieceSpot(a.pos, slot, group.length);
+            const isCur = p.id === currentId;
+            const dur = a.mode === 'fly' ? 0.85 : a.mode === 'jump' ? 0.45 : a.mode === 'none' ? 0.3 : 0.16;
+            // 말이 칸을 옮길 때마다 살짝 늦게 출발 → 말 뒤를 쫓아오는 느낌
+            const delay = a.mode === 'walk' || a.mode === 'back' ? 0.16 : a.mode === 'fly' ? 0.2 : a.mode === 'jump' ? 0.18 : 0.05;
+            const petSize = Math.max(15, Math.round(pieceSize * 0.5));
+            const offX = pieceSize * 0.5 + petSize * 0.42; // 말 그림과 겹치지 않게 옆으로
+            const boardPx = Math.max(1, px);
+            const side = slot % 2 === 0 ? 1 : -1; // 같은 칸에 여러 명이면 서로 바깥쪽으로 비켜서게
+            const petLeft = spot.left + side * ((offX / boardPx) * 100);
+            const petTop = spot.top + ((petSize * 0.16) / boardPx) * 100;
+            return (
+              <motion.div
+                key={`pet-${p.id}`}
+                className="pointer-events-none absolute"
+                style={{ zIndex: isCur ? 48 : 38, transformStyle: 'preserve-3d' }}
+                aria-hidden
+                initial={false}
+                animate={{ left: `${petLeft}%`, top: `${petTop}%` }}
+                transition={{ duration: dur + 0.1, delay, ease: a.mode === 'fly' ? [0.45, 0, 0.2, 1] : 'easeOut' }}
+              >
+                <div style={{ transform: `translate(-50%, -50%) rotateX(${-tilt}deg)`, transformOrigin: '50% 60%' }}>
+                  <motion.div
+                    className="grid place-items-center rounded-full"
+                    style={{
+                      width: petSize,
+                      height: petSize,
+                      fontSize: petSize * 0.72,
+                      lineHeight: 1,
+                      background: 'radial-gradient(circle, rgba(255,255,255,.95) 0%, rgba(255,255,255,.7) 55%, rgba(255,255,255,0) 78%)',
+                      filter: 'drop-shadow(0 2px 2px rgba(0,0,0,.55))',
+                    }}
+                    animate={{ y: [0, -petSize * 0.32, 0], rotate: [-7, 7, -7] }}
+                    transition={{ duration: 0.75, repeat: Infinity, ease: 'easeInOut' }}
+                  >
+                    <span style={{ display: 'block' }}>{pet.emoji}</span>
+                  </motion.div>
+                </div>
+              </motion.div>
+            );
+          })}
 
           {/* 말 */}
           {alive.map((p) => {

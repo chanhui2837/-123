@@ -310,9 +310,24 @@ export function runSkillTests() {
   };
   const C = START_CASH_2P;
   const r0 = seqRng([0]);
-  check('말 51종(기본 26 + 상점 25) 모두 스킬 보유', PIECES.every((p) => !!SKILLS[p.id]) && PIECES.length === 51);
+  const NEW_COMMON = ['paperplane', 'compass', 'kite', 'drone', 'beehive'];
+  const NEW_SHOP = [
+    'umbrella', 'cactus', 'mailbox', 'lantern', 'bell',
+    'genie', 'meteor', 'kettle', 'fortress', 'kaleidoscope',
+    'clocktower', 'armillary', 'thunderdrum', 'vine', 'jewelbox',
+    'phoenixwing', 'midas', 'dragonarmor', 'blackpearl', 'tralalero',
+    'sunpalace', 'voiddice', 'archangel', 'starmap', 'tungsahur',
+  ];
+  check('말 81종(기본 31 + 상점 50) 모두 스킬 보유', PIECES.every((p) => !!SKILLS[p.id]) && PIECES.length === 81);
+  check('기본 말 31종·상점 말 50종', PIECES.filter((p) => !(p.id in SHOP_PIECES)).length === 31 && PIECES.filter((p) => p.id in SHOP_PIECES).length === 50);
+  check('신규 일반 말 5종은 무료(상점 미등록)·스킬 보유', NEW_COMMON.every((id) => !(id in SHOP_PIECES) && PIECES.some((p) => p.id === id) && !!SKILLS[id]));
+  check('신규 상점 말 25종 등록·모두 불이익 보유', NEW_SHOP.every((id) => SHOP_PIECES[id] && SKILLS[id]?.cons && SKILLS[id].cons!.length > 0));
+  check('트랄랄레로: 전설 등급', SHOP_PIECES.tralalero?.grade === 'legendary' && SHOP_PIECES.tralalero.price >= 5000 && SHOP_PIECES.tralalero.price <= 5900);
+  check('퉁퉁퉁퉁퉁퉁퉁 사후르: 초월 등급', SHOP_PIECES.tungsahur?.grade === 'transcendent' && SHOP_PIECES.tungsahur.price >= 10000 && SHOP_PIECES.tungsahur.price <= 12500);
+  check('신규 상점 말 가격이 등급 구간 안', Object.entries({ rare: [500, 650], epic: [1200, 1450], mythic: [2500, 2900], legendary: [5000, 5900], transcendent: [10000, 12500] }).every(([g, [lo, hi]]) => NEW_SHOP.every((id) => SHOP_PIECES[id].grade !== g || (SHOP_PIECES[id].price >= (lo as number) && SHOP_PIECES[id].price <= (hi as number)))));
   check('말 중에 동물 없음', PIECES.every((p) => p.category !== '동물' && p.category !== '펫' && !['cat', 'dog', 'whale', 'dino', 'shark'].includes(p.id)));
-  check('상점 말 등급마다 5종 이상', ['rare', 'epic', 'mythic', 'legendary', 'transcendent'].every((g) => Object.values(SHOP_PIECES).filter((x) => x.grade === g).length >= 5));
+  check('상점 말 등급마다 10종(기존 5 + 신규 5)', ['rare', 'epic', 'mythic', 'legendary', 'transcendent'].every((g) => Object.values(SHOP_PIECES).filter((x) => x.grade === g).length >= 10));
+  check('말 81종 모두 서로 다른 고유 SVG', new Set(PIECES.map((p) => p.svg.trim())).size === PIECES.length);
   check('상점 말은 모두 불이익이 있음', Object.keys(SHOP_PIECES).every((id) => !!SKILLS[id].cons));
   check('상점 말은 모두 프리미엄 카테고리', Object.keys(SHOP_PIECES).every((id) => PIECES.find((p) => p.id === id)?.category === '프리미엄'));
   const money = Object.values(SKILLS).filter((s) => s.category === '돈').length;
@@ -428,6 +443,44 @@ export function runSkillTests() {
     P(st, 'B').items = ['coupon'];
     const r = act(st, 'A', { type: 'ROLL' }, seqRng([1, 3, 0]));
     check('해적선: 같은 칸 상대의 아이템을 빼앗음', P(r.state, 'A').items.includes('coupon') && P(r.state, 'B').items.length === 0);
+  }
+
+  // ---------- 신규 말 30종 동작 확인 ----------
+  {
+    // 트랄랄레로: 더블이면 4칸 더 (1+1=2 → 6칸)
+    const tr = sp('tralalero');
+    const r = act(tr, 'A', { type: 'ROLL' }, dice(1, 1));
+    check('트랄랄레로: 더블이면 4칸 더 가요', P(r.state, 'A').pos === 6, `pos=${P(r.state, 'A').pos}`);
+    // 트랄랄레로: 내 땅 통행료를 낸 상대를 30% 확률로 무인도로
+    const tr3 = sp('tralalero', 'rocket');
+    own(tr3, 3, 'A', { hotel: true });
+    // B 차례로 돌려 A 땅에 통행료를 내게 함
+    tr3.current = 1;
+    const tb = act(tr3, 'B', { type: 'ROLL' }, seqRng([0, 1, 5, 0]));
+    check('트랄랄레로: 통행료를 낸 상대를 무인도로', P(tb.state, 'B').pos === ISLAND_INDEX, `pos=${P(tb.state, 'B').pos}`);
+    // 퉁퉁퉁퉁퉁퉁퉁 사후르: 땅 2개째마다 상대 건물 철거
+    let ts = sp('tungsahur');
+    P(ts, 'A').landsBought = 1;
+    P(ts, 'A').pos = 38;
+    own(ts, 3, 'B', { villas: 1 });
+    ts = act(ts, 'A', { type: 'ROLL' }, seqRng([0, 1, 0])).state; // 1 타이베이
+    const tb2 = act(ts, 'A', { type: 'BUY' }, r0);
+    check('사후르: 땅 2개째에 상대 건물 철거', tb2.ok && tb2.state.props['3']?.villas === 0, tb2.error);
+    // 사후르: 통행료를 낸 상대를 40% 확률로 무인도로
+    const ts2 = sp('tungsahur', 'rocket');
+    own(ts2, 3, 'A', { hotel: true });
+    ts2.current = 1;
+    const tb3 = act(ts2, 'B', { type: 'ROLL' }, seqRng([0, 1, 5, 0]));
+    check('사후르: 통행료를 낸 상대를 무인도로', P(tb3.state, 'B').pos === ISLAND_INDEX, `pos=${P(tb3.state, 'B').pos}`);
+    // 신규 일반 말: 종이비행기 합 4면 한 번 더 (타일 4 도시 → 구매 단계는 넘기고 확인)
+    let pp = sp('paperplane');
+    pp = act(pp, 'A', { type: 'ROLL' }, dice(1, 3)).state;
+    if (pp.phase === 'buy') pp = act(pp, 'A', { type: 'PASS' }).state;
+    check('종이비행기: 합 4면 한 번 더', pp.players[pp.current].id === 'A' && pp.phase === 'roll' && P(pp, 'A').pos === 4, `pos=${P(pp, 'A').pos} cur=${pp.players[pp.current].id} phase=${pp.phase}`);
+    // 신규 희귀 말: 선인장 통행료 회피(15%)
+    const cc = sp('cactus', 'rocket');
+    own(cc, 3, 'B', { hotel: true });
+    check('선인장: 확률로 통행료 회피', P(act(cc, 'A', { type: 'ROLL' }, seqRng([0, 1, 5])).state, 'A').cash === C);
   }
 
   // ---------- 이동 스킬 ----------
@@ -679,14 +732,25 @@ export function runShopTests() {
     const col = (id: string) => g.players.find((p) => p.id === id)!.color;
     check('색: 게임 생성 시 차례를 섞어도 들어온 순서 기준', col('A') === '#ec4899' && col('C') === '#a855f7' && col('B') === '#ef4444');
   }
-  check('펫 30종, 기본 제공 없음(모두 가격 있음)', PETS.length === 30 && PETS.every((p) => p.price > 0));
-  check('펫 등급마다 5종 이상', GRADE_ORDER.every((g) => PETS.filter((p) => p.grade === g).length >= 5));
+  check('펫 60종, 기본 제공 없음(모두 가격 있음)', PETS.length === 60 && PETS.every((p) => p.price > 0));
+  check('펫 등급마다 10종', GRADE_ORDER.every((g) => PETS.filter((p) => p.grade === g).length >= 10));
+  check('펫 id·이름·이모지 중복 없음', new Set(PETS.map((p) => p.id)).size === PETS.length && new Set(PETS.map((p) => p.name)).size === PETS.length && new Set(PETS.map((p) => p.emoji)).size === PETS.length);
+  check('펫 효과 종류가 엔진 PetEffect 규격 안', PETS.every((p) => p.effects.every((e) => ['startCash', 'salaryPlus', 'tollCut', 'tollBonus', 'doubleCash', 'fundCut', 'cardCut', 'islandLuck', 'comebackCash', 'lapCash', 'keyCash', 'islandFine', 'islandExtra', 'tollUp', 'cardUp', 'fundUp', 'salaryCut', 'keyFine'].includes(e.kind))));
+  check('신규 펫 등급별 가격 구간 준수', Object.entries({ common: [300, 360], rare: [800, 950], epic: [2000, 2300], mythic: [4500, 5100], legendary: [9000, 10000], transcendent: [20000, 22500] }).every(([g, [lo, hi]]) => PETS.every((p) => p.grade !== g || (p.price >= (lo as number) && p.price <= (hi as number)))));
   check('펫은 모두 불이익이 있음', PETS.every((p) => p.cons && p.effects.length >= 2));
   for (const list of [PETS.map((p) => [p.grade, p.price] as const), Object.values(SHOP_PIECES).map((p) => [p.grade, p.price] as const)]) {
     const ok = list.every(([g, pr]) => list.every(([g2, pr2]) => GRADE_ORDER.indexOf(g) <= GRADE_ORDER.indexOf(g2) || pr > pr2));
     check('등급이 높을수록 가격이 비쌈', ok);
   }
   check('개구리: 시작 자금 +10만 (일반 모드에서도)', P(mk('frog'), 'A').cash === C + 100 && P(mk('frog'), 'B').cash === C);
+  check('쥐(신규 일반): 시작 자금 +5만', P(mk('mouse'), 'A').cash === C + 50);
+  {
+    const st = mk(null);
+    P(st, 'B').pet = 'tiger';
+    own(st, 3, 'B', { hotel: true });
+    const s1 = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
+    check('호랑이(신규 초월): 받는 통행료 +45%', P(s1, 'B').cash === C + 450 + 203 && P(s1, 'A').cash === C - 450, `${P(s1, 'B').cash - C}`);
+  }
   {
     const st = mk('chick');
     P(st, 'A').pos = 36;
