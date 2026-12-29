@@ -64,7 +64,9 @@ export default function App() {
   // 배경음악 트랙
   useEffect(() => {
     if (!me) sound.startBgm('lobby');
-    else if (route.name === 'game') sound.startBgm('game');
+    else if (route.name === 'game') {
+      if (sound.bgmTrack !== 'tension') sound.startBgm('game');
+    }
     else if (sound.bgmTrack !== 'lobby') sound.startBgm('lobby');
   }, [route.name, me]);
 

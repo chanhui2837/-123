@@ -29,6 +29,8 @@ import { GameManager, publicState } from './games.js';
 import { PartyManager, petFor, pieceRefFor } from './parties.js';
 import { isColorId } from '../shared/colors.js';
 import { migrateShop } from './migrate.js';
+import { checkIn, kstDate, missionById, prevDate, rollDaily, streakReward, type DailyState } from '../shared/daily.js';
+import { withUserLock } from './locks.js';
 
 import { SHOP_PIECES, WELCOME_COINS, canUsePiece, petById, tierOf } from '../shared/shop.js';
 import { PIECE_IDS } from '../shared/pieces.js';
@@ -194,6 +196,58 @@ async function main() {
     if (Object.keys(set).length) await repo.updateUser(u._id, set);
     const fresh = await repo.findUser(u._id);
     res.json({ user: publicUser(fresh!) });
+  }));
+
+  // ---------------- 출석 · 일일 미션 ----------------
+  const dailyView = (d: DailyState) => ({
+    ...d,
+    today: kstDate(),
+    checkedIn: d.lastCheckIn === kstDate(),
+    nextReward: streakReward(d.lastCheckIn === kstDate() ? d.streak + 1 : d.lastCheckIn === prevDate(kstDate()) ? d.streak + 1 : 1),
+  });
+  app.get('/api/daily', auth, wrap(async (req, res) => {
+    const uid = me(req)._id;
+    const d = await withUserLock(uid, async () => {
+      const u = (await repo.findUser(uid))!;
+      const d = rollDaily(uid, u.daily);
+      if (d !== u.daily) await repo.updateUser(uid, { daily: d });
+      return d;
+    });
+    res.json({ daily: dailyView(d) });
+  }));
+  app.post('/api/daily/checkin', auth, wrap(async (req, res) => {
+    const uid = me(req)._id;
+    const out = await withUserLock(uid, async () => {
+      const u = (await repo.findUser(uid))!;
+      const r = checkIn(rollDaily(uid, u.daily));
+      if (!r) return null;
+      await repo.updateUser(uid, { daily: r.daily });
+      await repo.addRewards(uid, r.reward, 0);
+      return r;
+    });
+    if (!out) return res.status(400).json({ error: '오늘은 이미 출석했어요. 내일 또 와요!' });
+    const u = (await repo.findUser(uid))!;
+    res.json({ reward: out.reward, daily: dailyView(out.daily), user: publicUser(u) });
+  }));
+  app.post('/api/daily/claim', auth, wrap(async (req, res) => {
+    const uid = me(req)._id;
+    const id = String(req.body?.id ?? '');
+    const out = await withUserLock(uid, async () => {
+      const u = (await repo.findUser(uid))!;
+      const d = rollDaily(uid, u.daily);
+      const m = d.missions.find((x) => x.id === id);
+      const def = missionById(id);
+      if (!m || !def) return { error: '오늘의 미션이 아니에요.' };
+      if (m.claimed) return { error: '이미 보상을 받았어요.' };
+      if (m.progress < def.goal) return { error: `아직 ${m.progress}/${def.goal}이에요.` };
+      const nd = { ...d, missions: d.missions.map((x) => (x.id === id ? { ...x, claimed: true } : x)) };
+      await repo.updateUser(uid, { daily: nd });
+      await repo.addRewards(uid, def.reward, 0);
+      return { daily: nd, reward: def.reward };
+    });
+    if ('error' in out) return res.status(400).json({ error: out.error });
+    const u = (await repo.findUser(uid))!;
+    res.json({ reward: out.reward, daily: dailyView(out.daily), user: publicUser(u) });
   }));
 
   app.get('/api/leaderboard', wrap(async (_req, res) => {
@@ -495,6 +549,12 @@ async function main() {
       const gid = String(d.gameId);
       if (!joinedGames.has(gid)) return;
       await games.chat(userId, gid, String(d.text ?? ''), !!d.quick);
+    }));
+
+    socket.on('game:emote', handle(async (d) => {
+      const gid = String(d.gameId);
+      if (!joinedGames.has(gid)) return;
+      await games.emote(userId, gid, String(d.emoji ?? ''));
     }));
 
     socket.on('disconnect', () => {

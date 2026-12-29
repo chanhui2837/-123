@@ -233,3 +233,6 @@ export function formatMoney(v: number): string {
   if (!parts.length) return '0';
   return sign + parts.join(' ');
 }
+
+/** 보드 위 말 머리 위에 띄우는 감정 표현 */
+export const EMOTES = ['😂', '😎', '😭', '😡', '😱', '👍', '🙏', '🔥', '💸', '🤑'];

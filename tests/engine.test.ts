@@ -6,6 +6,8 @@ import { PIECES } from '../shared/pieces.js';
 import { SKILLS } from '../shared/skills.js';
 import { ITEMS } from '../shared/items.js';
 import { assignColors } from '../shared/colors.js';
+import { computeAwards } from '../shared/awards.js';
+import { applyGameToDaily, checkIn, pickMissions, rollDaily, streakReward } from '../shared/daily.js';
 import { PETS, SHOP_PIECES, computeRewards, GRADE_ORDER } from '../shared/shop.js';
 
 let passed = 0;
@@ -938,4 +940,48 @@ export function runBotSimulations(n = 150) {
 
 export function summary() {
   return { passed, failed, results };
+}
+
+// ------------------------------------------------------------
+// MVP 칭호 · 출석 · 일일 미션
+// ------------------------------------------------------------
+export function runDailyTests() {
+  {
+    let st = game();
+    own(st, 3, 'B', { hotel: true });
+    st = act(st, 'A', { type: 'ROLL' }, dice(1, 2)).state;
+    check('게임 기록: 통행료 낸·받은 금액', P(st, 'A').gstats?.tollOut === 450 && P(st, 'B').gstats?.tollIn === 450);
+    st.status = 'finished';
+    st.ranking = ['B', 'A'];
+    const aw = computeAwards(st);
+    check('MVP: 통행료 수금왕은 B', aw.find((a) => a.key === 'tollIn')?.playerId === 'B');
+    check('MVP: 기록 0인 칭호는 없음', !aw.some((a) => a.key === 'built'));
+    let s2 = game();
+    s2 = act(s2, 'A', { type: 'ROLL' }, dice(1, 2)).state;
+    s2 = act(s2, 'A', { type: 'BUY' }).state;
+    check('게임 기록: 땅 구매 수', P(s2, 'A').gstats?.bought === 1);
+  }
+  {
+    const d0 = rollDaily('u1', null, '2026-12-29');
+    check('일일 미션 3개, 같은 날 같은 사람은 항상 같음', d0.missions.length === 3 && JSON.stringify(pickMissions('u1', '2026-12-29')) === JSON.stringify(d0.missions));
+    check('미션 3개는 서로 다름', new Set(d0.missions.map((m) => m.id)).size === 3);
+    check('날이 바뀌면 미션 새로', rollDaily('u1', d0, '2026-12-30').date === '2026-12-30');
+    const c1 = checkIn(d0, '2026-12-29')!;
+    check('첫 출석 30코인, 1일째', c1.reward === 30 && c1.daily.streak === 1);
+    check('같은 날 두 번 출석 불가', checkIn(c1.daily, '2026-12-29') === null);
+    const c2 = checkIn(rollDaily('u1', c1.daily, '2026-12-30'), '2026-12-30')!;
+    check('다음 날 연속 2일째 40코인', c2.daily.streak === 2 && c2.reward === 40);
+    const c3 = checkIn(rollDaily('u1', c2.daily, '2027-01-02'), '2027-01-02')!;
+    check('하루 빠지면 1일부터 다시', c3.daily.streak === 1);
+    check('7일째는 200코인', streakReward(7) === 200 && streakReward(8) === 30);
+    const st = game();
+    st.status = 'finished';
+    st.ranking = ['A', 'B'];
+    P(st, 'A').gstats = { tollIn: 0, tollOut: 0, doubles: 3, bought: 4, built: 0, items: 0, island: 0, takeovers: 0 };
+    const d = { date: 'x', streak: 0, lastCheckIn: null, missions: [{ id: 'play1', progress: 0, claimed: false }, { id: 'win1', progress: 0, claimed: false }, { id: 'buy10', progress: 8, claimed: false }] };
+    const a = applyGameToDaily(d, st, 'A');
+    check('게임이 끝나면 미션 진행: 1판·1등·땅(최대치에서 멈춤)', a.missions[0].progress === 1 && a.missions[1].progress === 1 && a.missions[2].progress === 10);
+    const b = applyGameToDaily(d, st, 'B');
+    check('2등은 1등 미션 진행 안 됨', b.missions[1].progress === 0);
+  }
 }

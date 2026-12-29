@@ -9,6 +9,9 @@ import { sound } from '../sound';
 import { Board, type PieceAnim, type TileFx } from './Board';
 import { DicePair } from './Dice';
 import { ItemHand, ItemModal } from './Items';
+import { Ambience, Burst, skyName } from './Ambience';
+import { computeAwards } from '@shared/awards';
+import { EMOTES } from '@shared/board';
 import { ITEMS } from '@shared/items';
 import { petById } from '@shared/shop';
 import { BuildModal, GoldenCard, PlayerCard, PlayerDetail, SideTabs, TileInfo, TradeModal, type MoneyFloat } from './GameUI';
@@ -108,6 +111,11 @@ export default function GamePage({ gameId }: { gameId: string }) {
   const [fx, setFx] = useState<TileFx[]>([]);
   const [shake, setShake] = useState(0);
   const [flash, setFlash] = useState<string | null>(null);
+  const [burst, setBurst] = useState<{ kind: 'coins' | 'firework'; id: number } | null>(null);
+  const endBurst = useCallback(() => setBurst(null), []);
+  const [emotes, setEmotes] = useState<Record<string, { emoji: string; id: number }>>({});
+  const [emoteCd, setEmoteCd] = useState(false);
+  const finalShown = useRef(false);
   const [card, setCard] = useState<number | null>(null);
   const [bankruptFx, setBankruptFx] = useState<string | null>(null);
   const [coins, setCoins] = useState(0);
@@ -187,8 +195,22 @@ export default function GamePage({ gameId }: { gameId: string }) {
       switch (e.type) {
         case 'turn': {
           const p = st.players.find((x) => x.id === e.player);
+          if (st.settings.maxRounds > 0 && e.round === st.settings.maxRounds && !finalShown.current) {
+            finalShown.current = true;
+            sound.play('alert');
+            setFlash('rgba(220,38,38,.25)');
+            setTimeout(() => setFlash(null), 500);
+            banner({ text: '🔥 마지막 라운드!', sub: '지금 1등이 최종 우승!', tone: 'red', big: true }, 1800);
+            await wait(1400);
+          }
           sound.play('turn');
           banner({ text: mine(e.player) ? '내 차례!' : `${p?.name}님의 차례`, sub: `${e.round}라운드`, tone: mine(e.player) ? 'gold' : 'blue', big: mine(e.player) }, 1000);
+          if (mine(e.player) && document.hidden) {
+            sound.play('alert');
+            try {
+              navigator.vibrate?.([120, 60, 120]);
+            } catch {}
+          }
           setDice(null);
           await wait(650);
           break;
@@ -252,13 +274,29 @@ export default function GamePage({ gameId }: { gameId: string }) {
           addFx({ tile: e.tile, kind: 'build', color: p?.color }, 1200);
           sound.play('build');
           const label = { villa: '별장', building: '빌딩', hotel: '호텔' }[e.kind];
+          if (e.kind === 'hotel') {
+            sound.play('firework');
+            setBurst({ kind: 'firework', id: idc.current++ });
+            banner({ text: '🏨 호텔 완공!', sub: `${TILES[e.tile].name} · ${nameOf(st, e.player)}`, tone: 'gold', big: true }, 1500);
+            await wait(1300);
+            break;
+          }
           banner({ text: `${label} 건설!`, sub: `${TILES[e.tile].name} · ${nameOf(st, e.player)}`, tone: 'gold' }, 1000);
           await wait(900);
           break;
         }
         case 'toll': {
           addFx({ tile: e.tile, kind: 'toll', color: '#f43f5e' }, 1200);
-          if (e.big) {
+          if (e.amount >= 2000) {
+            // 잭팟 통행료: 화면이 어두워지고 동전이 쏟아진다
+            sound.play('jackpot');
+            setShake((s) => s + 2);
+            setFlash('rgba(0,0,0,.45)');
+            setTimeout(() => setFlash(null), 900);
+            setBurst({ kind: 'coins', id: idc.current++ });
+            banner({ text: `💰 잭팟! ${formatMoney(e.amount)}`, sub: `${nameOf(st, e.from)} → ${nameOf(st, e.to)}`, tone: 'gold', big: true }, 2000);
+            await wait(1700);
+          } else if (e.big) {
             setShake((s) => s + 1);
             setFlash('rgba(244,63,94,.35)');
             setTimeout(() => setFlash(null), 450);
@@ -460,6 +498,13 @@ export default function GamePage({ gameId }: { gameId: string }) {
       if (d.gameId !== gameId) return;
       setView((v) => (v ? { ...v, players: v.players.map((p) => (p.id === d.player ? { ...p, connected: d.connected } : p)) } : v));
     };
+    const onEmote = (d: { gameId: string; player: string; emoji: string }) => {
+      if (d.gameId !== gameId) return;
+      const id = Date.now() + Math.random();
+      sound.play('emote');
+      setEmotes((m) => ({ ...m, [d.player]: { emoji: d.emoji, id } }));
+      setTimeout(() => setEmotes((m) => (m[d.player]?.id === id ? Object.fromEntries(Object.entries(m).filter(([k]) => k !== d.player)) : m)), 2200);
+    };
     const onChat = (d: { gameId: string; entry: ChatEntry }) => {
       if (d.gameId !== gameId) return;
       setChat((c) => [...c.slice(-99), d.entry]);
@@ -469,6 +514,7 @@ export default function GamePage({ gameId }: { gameId: string }) {
     s.on('game:update', onUpdate);
     s.on('game:presence', onPresence);
     s.on('game:chat', onChat);
+    s.on('game:emote', onEmote);
     s.on('connect', join);
     join();
     return () => {
@@ -476,6 +522,7 @@ export default function GamePage({ gameId }: { gameId: string }) {
       s.off('game:update', onUpdate);
       s.off('game:presence', onPresence);
       s.off('game:chat', onChat);
+      s.off('game:emote', onEmote);
       s.off('connect', join);
       emit('game:leave', { gameId }).catch(() => {});
     };
@@ -516,6 +563,43 @@ export default function GamePage({ gameId }: { gameId: string }) {
   const current = st ? st.players[st.current] : undefined;
   const myTurn = !!st && !!meP && current?.id === meId && st.status === 'playing';
   const canAct = myTurn && !busy && !sending;
+
+  // 분위기: 라운드가 지날수록 아침 → 낮 → 노을 → 밤
+  const maxR = st?.settings.maxRounds ?? 0;
+  const round = st?.round ?? 1;
+  const progress = maxR > 1 ? Math.min(1, (round - 1) / (maxR - 1)) : ((round - 1) % 12) / 11;
+  // 막판(마지막 3라운드)이나 내가 빚에 몰렸을 때 긴장감 있는 음악
+  const tension = !!st && st.status === 'playing' && ((maxR > 0 && round >= maxR - 2) || (myTurn && st.phase === 'debt'));
+  useEffect(() => {
+    if (!st) return;
+    sound.startBgm(tension ? 'tension' : 'game');
+  }, [tension, !!st]);
+
+  // 다른 탭을 보고 있을 때 내 차례면 탭 제목이 깜빡임
+  useEffect(() => {
+    if (!myTurn) return;
+    const base = document.title;
+    let on = false;
+    const t = window.setInterval(() => {
+      if (!document.hidden) {
+        document.title = base;
+        return;
+      }
+      on = !on;
+      document.title = on ? '🎲 내 차례예요!' : base;
+    }, 900);
+    return () => {
+      window.clearInterval(t);
+      document.title = base;
+    };
+  }, [myTurn]);
+
+  const sendEmote = (emoji: string) => {
+    if (emoteCd) return;
+    setEmoteCd(true);
+    setTimeout(() => setEmoteCd(false), 900);
+    emit('game:emote', { gameId, emoji }).catch(() => {});
+  };
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -844,13 +928,23 @@ export default function GamePage({ gameId }: { gameId: string }) {
   );
 
   return (
-    <div className="app-bg relative min-h-full overflow-x-hidden">
+    <div className="app-bg relative isolate min-h-full overflow-x-hidden">
+      <Ambience progress={progress} tension={tension} />
+      {burst && <Burst key={burst.id} kind={burst.kind} onDone={endBurst} />}
       {/* 상단 바 */}
       <div className="sticky top-0 z-40 flex items-center gap-2 border-b border-white/10 bg-ink-950/80 px-3 py-2 backdrop-blur">
         <button className="btn-ghost px-3 py-1.5 text-sm" onClick={() => (st.status === 'finished' ? go({ name: 'lobby' }) : setLeaveAsk(true))}>
           ← 나가기
         </button>
-        <div className="min-w-0 flex-1 truncate text-center text-sm font-bold text-white/70">{st.partyName ?? '게임'}</div>
+        <div className="min-w-0 flex-1 truncate text-center text-sm font-bold text-white/70">
+          {st.partyName ?? '게임'}
+          {st.status === 'playing' && (
+            <span className="ml-2 text-xs font-normal text-white/50">
+              {{ 아침: '🌅', 낮: '☀️', 노을: '🌇', 밤: '🌙' }[skyName(progress)]} {skyName(progress)}
+              {tension && <span className="ml-1 text-rose-300">· 🔥 긴장</span>}
+            </span>
+          )}
+        </div>
         <button
           className="btn-ghost px-2.5 py-1.5 text-sm"
           title="시점 전환"
@@ -913,6 +1007,7 @@ export default function GamePage({ gameId }: { gameId: string }) {
               center={center}
               shake={shake}
               lastLanded={lastLanded}
+              emotes={emotes}
             />
           </div>
           <AnimatePresence>
@@ -974,6 +1069,23 @@ export default function GamePage({ gameId }: { gameId: string }) {
               </motion.div>
             )}
           </AnimatePresence>
+          {meP && !meP.bankrupt && st.status === 'playing' && (
+            <div className={`flex items-center justify-center gap-1 overflow-x-auto ${tilt ? 'mt-7' : 'mt-2'}`}>
+              <span className="mr-1 shrink-0 text-[11px] text-white/40">감정 표현</span>
+              {EMOTES.map((em) => (
+                <motion.button
+                  key={em}
+                  whileHover={{ y: -3, scale: 1.15 }}
+                  whileTap={{ scale: 0.85 }}
+                  disabled={emoteCd}
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/5 text-lg transition hover:bg-white/15 disabled:opacity-40"
+                  onClick={() => sendEmote(em)}
+                >
+                  {em}
+                </motion.button>
+              ))}
+            </div>
+          )}
           <ItemHand st={displayState} meId={meId} busy={busy} onOpen={setItemOpen} />
           <AnimatePresence>
             {st.loanRequest && st.loanRequest.player !== meId && !meP.bankrupt && st.loanRequest.responses[meId] === undefined && !busy && (
@@ -1191,6 +1303,34 @@ export default function GamePage({ gameId }: { gameId: string }) {
             );
           })}
         </div>
+        {computeAwards(st).length > 0 && (
+          <div className="mt-4">
+            <div className="mb-1.5 text-center text-sm font-bold text-white/70">🏅 이번 판 MVP</div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {computeAwards(st).map((a, i) => {
+                const p = st.players.find((x) => x.id === a.playerId);
+                return (
+                  <motion.div
+                    key={a.key}
+                    initial={{ y: 10, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    transition={{ delay: 0.5 + i * 0.12 }}
+                    className="flex items-center gap-2 rounded-xl bg-white/5 px-2 py-1.5"
+                    style={{ borderLeft: `3px solid ${p?.color}` }}
+                  >
+                    <span className="text-2xl">{a.emoji}</span>
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-black text-gold-200">{a.title}</div>
+                      <div className="truncate text-[11px] text-white/70">
+                        {p?.name} · {a.text}
+                      </div>
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </div>
+          </div>
+        )}
         {st.rewards?.[meId] && (
           <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.8 }} className="mt-4 rounded-2xl border border-gold-400/40 bg-gold-500/10 p-3 text-center">
             <div className="text-sm text-white/70">내 보상</div>

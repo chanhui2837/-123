@@ -52,6 +52,19 @@ export interface PlayerState {
   pet?: string | null;
   /** 이번 게임에서 번 코인 (게임이 끝나면 계정에 지급) */
   coins?: number;
+  /** 이번 게임 기록 (MVP 칭호·일일 미션용) */
+  gstats?: GameStats;
+}
+
+export interface GameStats {
+  tollIn: number;
+  tollOut: number;
+  doubles: number;
+  bought: number;
+  built: number;
+  items: number;
+  island: number;
+  takeovers: number;
 }
 
 export interface LoanRequest {

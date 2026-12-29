@@ -1,3 +1,4 @@
+import type { DailyState } from '../shared/daily.js';
 // 데이터 저장소: MongoDB (운영) / 메모리 (MONGODB_URI가 없는 로컬 개발·테스트 전용)
 import { MongoClient, type Collection, type Db } from 'mongodb';
 import type { GameState } from '../shared/types.js';
@@ -33,6 +34,8 @@ export interface UserDoc {
   ownedPieces?: string[];
   ownedPets?: string[];
   pet?: string | null;
+  /** 출석·일일 미션 */
+  daily?: DailyState;
   createdAt: Date;
   lastLoginAt: Date;
 }

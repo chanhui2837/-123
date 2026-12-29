@@ -9,6 +9,7 @@ import { formatMoney } from '@shared/board';
 import { tierOf } from '@shared/shop';
 import { colorHex } from '@shared/colors';
 import { AdminCoins } from '../components/AdminCoins';
+import { DailyModal, useDaily } from '../components/Daily';
 
 interface ResumeGame {
   id: string;
@@ -72,6 +73,18 @@ export default function Lobby() {
   const [inParty, setInParty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
+  const { daily, setDaily, claimable } = useDaily();
+  const [dailyOpen, setDailyOpen] = useState(false);
+  // 오늘 처음 로비에 오면 출석 창을 한 번 띄움
+  useEffect(() => {
+    if (!daily || daily.checkedIn) return;
+    try {
+      const k = 'wm_daily_seen_' + daily.today;
+      if (localStorage.getItem(k)) return;
+      localStorage.setItem(k, '1');
+    } catch {}
+    setDailyOpen(true);
+  }, [daily?.today, daily?.checkedIn]);
 
   const loadGames = useCallback(() => api<{ games: ResumeGame[] }>('/api/me/games').then((r) => setGames(r.games)).catch(() => setGames([])), []);
   const loadFriends = useCallback(() => api<{ friends: Friend[] }>('/api/friends').then((r) => setFriends(r.friends)).catch(() => {}), []);
@@ -138,6 +151,7 @@ export default function Lobby() {
   return (
     <div className="app-bg stars min-h-full">
       <AdminCoins open={adminOpen} onClose={() => setAdminOpen(false)} />
+      <DailyModal open={dailyOpen} onClose={() => setDailyOpen(false)} daily={daily} setDaily={setDaily} />
       <div className="mx-auto max-w-6xl px-4 pb-16 pt-4">
         {/* 상단 바 */}
         <div className="panel mb-5 flex flex-wrap items-center gap-3 p-3 sm:p-4">
@@ -162,6 +176,10 @@ export default function Lobby() {
             </button>
           </div>
           <div className="ml-auto flex gap-2">
+            <button className="relative rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-sm font-bold text-emerald-100" onClick={() => setDailyOpen(true)}>
+              📅 출석·미션
+              {claimable && <span className="absolute -right-1 -top-1 h-3 w-3 animate-pulse rounded-full bg-rose-500 ring-2 ring-ink-950" />}
+            </button>
             {me.isAdmin && (
               <button className="rounded-xl border border-rose-400/50 bg-rose-500/20 px-3 py-2 text-sm font-bold text-rose-100" onClick={() => setAdminOpen(true)}>
                 🛠️ 관리자

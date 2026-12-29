@@ -173,6 +173,7 @@ export function Board({
   center,
   shake,
   lastLanded,
+  emotes,
 }: {
   props: Record<string, Ownership>;
   players: PlayerState[];
@@ -185,6 +186,8 @@ export function Board({
   center: ReactNode;
   shake: number;
   lastLanded: number | null;
+  /** 말 머리 위 감정 표현 말풍선 */
+  emotes?: Record<string, { emoji: string; id: number }>;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [px, setPx] = useState(600);
@@ -381,12 +384,12 @@ export function Board({
               <motion.div
                 key={p.id}
                 className="pointer-events-none absolute"
-                style={{ zIndex: isCur ? 50 : 40, transformStyle: 'preserve-3d' }}
+                style={{ zIndex: emotes?.[p.id] ? 58 : isCur ? 50 : 40, transformStyle: 'preserve-3d' }}
                 initial={false}
                 animate={{ left: `${spot.left}%`, top: `${spot.top}%` }}
                 transition={{ duration: dur, ease: a.mode === 'fly' ? [0.45, 0, 0.2, 1] : 'easeOut' }}
               >
-                <div style={{ transform: `translate(-50%, -78%) rotateX(${-tilt}deg)`, transformOrigin: '50% 100%' }}>
+                <div style={{ transform: `translate(-50%, -78%) rotateX(${-tilt}deg)${emotes?.[p.id] ? ' translateZ(40px)' : ''}`, transformOrigin: '50% 100%' }}>
                   <motion.div
                     key={a.step}
                     initial={{ y: 0 }}
@@ -405,6 +408,22 @@ export function Board({
                     )}
                     <PieceView piece={p.piece} size={pieceSize} color={p.color} />
                   </motion.div>
+                  <AnimatePresence>
+                    {emotes?.[p.id] && (
+                      <motion.div
+                        key={emotes[p.id].id}
+                        initial={{ y: 6, scale: 0.3, opacity: 0 }}
+                        animate={{ y: -pieceSize * 0.55, scale: 1, opacity: 1 }}
+                        exit={{ y: -pieceSize * 0.9, opacity: 0, scale: 0.8 }}
+                        transition={{ type: 'spring', stiffness: 420, damping: 16 }}
+                        className="absolute bottom-full left-1/2 grid -translate-x-1/2 place-items-center rounded-2xl border-2 bg-white shadow-xl"
+                        style={{ width: pieceSize * 0.95, height: pieceSize * 0.95, fontSize: pieceSize * 0.6, borderColor: p.color }}
+                      >
+                        {emotes[p.id].emoji}
+                        <span className="absolute -bottom-[7px] left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-b-2 border-r-2 bg-white" style={{ borderColor: p.color }} />
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               </motion.div>
             );

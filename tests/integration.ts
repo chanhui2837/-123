@@ -73,6 +73,14 @@ async function main() {
   ok('없는 상품 거부', (await http('/api/shop/buy', { kind: 'pet', id: 'nope' }, cookies[1])).status === 400);
   ok('안 가진 펫 장착 거부', (await http('/api/me', { pet: 'chick' }, cookies[1], 'PATCH')).status === 400);
   ok('랭킹 조회', Array.isArray((await http('/api/leaderboard')).data.players));
+  // ---------- 출석 · 일일 미션 ----------
+  const d0 = await http('/api/daily', undefined, cookies[2]);
+  ok('오늘의 미션 3개', d0.status === 200 && d0.data.daily.missions.length === 3 && d0.data.daily.checkedIn === false, JSON.stringify(d0.data));
+  const ci = await http('/api/daily/checkin', {}, cookies[2]);
+  ok('출석하면 30코인', ci.status === 200 && ci.data.reward === 30 && ci.data.user.coins === 130);
+  ok('하루 두 번 출석 불가', (await http('/api/daily/checkin', {}, cookies[2])).status === 400);
+  ok('다 못 한 미션은 보상 불가', (await http('/api/daily/claim', { id: d0.data.daily.missions[0].id }, cookies[2])).status === 400);
+  ok('오늘 미션이 아닌 것은 불가', (await http('/api/daily/claim', { id: 'nope' }, cookies[2])).status === 400);
   // ---------- 관리자 코인 ----------
   ok('일반 유저는 코인 지급 불가', (await http('/api/admin/coins', { username: users[1], amount: 500 }, cookies[0])).status === 403);
   const adm = await http('/api/auth/register', { username: 'chanhui2837', password: 'pass1234', nickname: '관리자' });
@@ -256,6 +264,14 @@ async function main() {
   ok('보상 계정 반영(코인·트로피)', rw && me.data.user.coins === 100 + rw.coins && me.data.user.trophies === Math.max(0, rw.trophies), JSON.stringify({ rw, c: me.data.user.coins, t: me.data.user.trophies }));
   const rec = recs.data.records?.find((r: any) => r.gameId === gameId);
   ok('기록에 보상 저장', rec && rec.coins === rw?.coins);
+  const dAfter = await http('/api/daily', undefined, cookies[0]);
+  const playM = dAfter.data.daily.missions.find((m: any) => m.id === 'play1' || m.id === 'play3');
+  ok('게임이 끝나면 1판 미션 진행도 +1', playM && playM.progress === 1, JSON.stringify(dAfter.data.daily.missions));
+  if (playM?.id === 'play1') {
+    const cl = await http('/api/daily/claim', { id: 'play1' }, cookies[0]);
+    ok('완료한 미션 보상 받기 (40코인)', cl.status === 200 && cl.data.reward === 40);
+    ok('같은 미션 두 번 받기 불가', (await http('/api/daily/claim', { id: 'play1' }, cookies[0])).status === 400);
+  }
   const active = await http('/api/me/games', undefined, cookies[0]);
   ok('끝난 게임은 이어하기 목록에서 제외', !active.data.games.some((g: any) => g.id === gameId));
 

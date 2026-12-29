@@ -21,7 +21,12 @@ export type Sfx =
   | 'error'
   | 'island'
   | 'rocket'
-  | 'start';
+  | 'start'
+  | 'jackpot'
+  | 'firework'
+  | 'emote'
+  | 'alert'
+  | 'whoosh';
 
 class SoundEngine {
   ctx: AudioContext | null = null;
@@ -30,7 +35,7 @@ class SoundEngine {
   bgmGain!: GainNode;
   settings: UserSettings = { master: 0.8, sfx: 0.8, bgm: 0.45, sfxOn: true, bgmOn: true, animSpeed: 1, showCustomPieces: true };
   bgmTimer: number | null = null;
-  bgmTrack: 'lobby' | 'game' | null = null;
+  bgmTrack: 'lobby' | 'game' | 'tension' | null = null;
   bgmStep = 0;
   noiseBuf: AudioBuffer | null = null;
 
@@ -189,15 +194,38 @@ class SoundEngine {
       case 'start':
         [392, 523, 659, 784].forEach((f, i) => this.tone(f, 0.25, { type: 'triangle', vol: 0.18, at: i * 0.12 }));
         break;
+      case 'jackpot':
+        // 묵직한 충격음 + 동전 쏟아지는 소리
+        this.tone(110, 0.9, { type: 'sine', vol: 0.5, slide: 40 });
+        this.noise(0.6, { vol: 0.3, freq: 250, q: 0.5, type: 'lowpass' });
+        for (let i = 0; i < 14; i++) this.tone(1500 + Math.random() * 1200, 0.08, { type: 'square', vol: 0.05, at: 0.25 + i * 0.06 + Math.random() * 0.03 });
+        break;
+      case 'firework':
+        this.tone(300, 0.5, { type: 'sine', vol: 0.08, slide: 1800 });
+        this.noise(0.7, { vol: 0.35, freq: 3000, q: 0.4, at: 0.45, type: 'highpass' });
+        this.noise(0.35, { vol: 0.25, freq: 600, q: 0.6, at: 0.45, type: 'lowpass' });
+        [1568, 1976, 2349].forEach((f, i) => this.tone(f, 0.3, { type: 'sine', vol: 0.05, at: 0.6 + i * 0.09 }));
+        break;
+      case 'emote':
+        this.tone(988, 0.08, { type: 'sine', vol: 0.12, slide: 1480 });
+        break;
+      case 'alert':
+        [784, 1047, 784, 1047].forEach((f, i) => this.tone(f, 0.12, { type: 'triangle', vol: 0.18, at: i * 0.11 }));
+        break;
+      case 'whoosh':
+        this.noise(0.5, { vol: 0.2, freq: 900, q: 0.8, type: 'bandpass' });
+        break;
     }
   }
 
   // ---------------- 배경음악: 간단한 시퀀서 ----------------
-  startBgm(track: 'lobby' | 'game') {
+  startBgm(track: 'lobby' | 'game' | 'tension') {
+    if (this.bgmTrack === track && this.bgmTimer != null) return;
     this.bgmTrack = track;
     if (!this.ctx || !this.settings.bgmOn) return;
     this.stopBgm(false);
     this.bgmStep = 0;
+    if (track === 'tension') return this.startTension();
     const bpm = track === 'lobby' ? 92 : 108;
     const stepDur = 60 / bpm / 2; // 8분음표
     const chords =
@@ -227,6 +255,31 @@ class SoundEngine {
       if (track === 'game' && s % 4 === 2) this.tone(chord[2], stepDur * 0.5, { type: 'triangle', vol: 0.035, out: this.bgmGain });
       const m = melody[s % melody.length];
       if (m) this.tone(m, stepDur * 1.6, { type: 'triangle', vol: 0.045, out: this.bgmGain, attack: 0.02 });
+    };
+    tick();
+    this.bgmTimer = window.setInterval(tick, stepDur * 1000);
+  }
+
+  /** 막판·위기 때 긴장감 있는 단조 트랙 (빠른 베이스 + 심장 박동 같은 킥) */
+  private startTension() {
+    const stepDur = 60 / 132 / 2;
+    const chords = [
+      [220.0, 261.6, 329.6],
+      [174.6, 220.0, 261.6],
+      [196.0, 246.9, 293.7],
+      [164.8, 207.7, 246.9],
+    ];
+    const melody = [659, 0, 0, 622, 659, 0, 784, 0, 698, 0, 659, 0, 587, 0, 523, 0, 523, 0, 587, 659, 0, 523, 494, 0, 440, 0, 0, 494, 523, 0, 415, 0];
+    const tick = () => {
+      if (!this.ctx) return;
+      const s = this.bgmStep++;
+      const chord = chords[Math.floor(s / 8) % chords.length];
+      if (s % 8 === 0) chord.forEach((f) => this.tone(f / 2, stepDur * 7.6, { type: 'sawtooth', vol: 0.018, out: this.bgmGain, attack: 0.2 }));
+      this.tone(chord[0] / 4, stepDur * 0.7, { type: 'triangle', vol: 0.11, out: this.bgmGain });
+      if (s % 4 === 0) this.tone(70, 0.18, { type: 'sine', vol: 0.22, slide: 40, out: this.bgmGain });
+      if (s % 4 === 1) this.tone(60, 0.14, { type: 'sine', vol: 0.12, slide: 38, out: this.bgmGain });
+      const m = melody[s % melody.length];
+      if (m) this.tone(m, stepDur * 1.4, { type: 'square', vol: 0.022, out: this.bgmGain, attack: 0.01 });
     };
     tick();
     this.bgmTimer = window.setInterval(tick, stepDur * 1000);

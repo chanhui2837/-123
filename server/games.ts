@@ -16,6 +16,9 @@ import type { GameAction, GameEvent, GameSettings, GameState } from '../shared/t
 import { botDecide, botEvaluateLoan, botEvaluateTrade, botProposeTrade } from './bot.js';
 import type { Repo } from './db.js';
 import { computeRewards } from '../shared/shop.js';
+import { EMOTES } from '../shared/board.js';
+import { applyGameToDaily, rollDaily } from '../shared/daily.js';
+import { withUserLock } from './locks.js';
 
 /** 주사위·셔플은 서버의 암호학적 난수로만 결정 */
 export const secureRng: Rng = (n) => crypto.randomInt(0, n);
@@ -244,6 +247,18 @@ export class GameManager {
     this.persistSoon(g);
   }
 
+  private lastEmote = new Map<string, number>();
+  async emote(userId: string, gameId: string, emoji: string) {
+    if (!EMOTES.includes(emoji)) return;
+    const now = Date.now();
+    if (now - (this.lastEmote.get(userId) ?? 0) < 800) return;
+    this.lastEmote.set(userId, now);
+    const g = await this.get(gameId);
+    const me = g?.state.players.find((p) => p.userId === userId);
+    if (!g || !me || me.bankrupt) return;
+    this.io.to(this.room(gameId)).emit('game:emote', { gameId, player: me.id, emoji });
+  }
+
   private botChat(g: LiveGame, botId: string, text: string) {
     const entry = addChat(g.state, botId, text, true);
     if (entry) this.io.to(this.room(g.state.id)).emit('game:chat', { gameId: g.state.id, entry });
@@ -390,6 +405,14 @@ export class GameManager {
           await this.repo.incUserStats(p.userId, { plays: 1, wins: rank === 1 ? 1 : 0 });
           const rw = st.rewards?.[p.id];
           if (rw) await this.repo.addRewards(p.userId, rw.coins, rw.trophies);
+          // 일일 미션 진행도
+          const uid = p.userId;
+          await withUserLock(uid, async () => {
+            const u = await this.repo.findUser(uid);
+            if (!u) return;
+            const d = applyGameToDaily(rollDaily(uid, u.daily), st, p.id);
+            await this.repo.updateUser(uid, { daily: d });
+          });
         }
       } catch (e) {
         this.err('record', e);

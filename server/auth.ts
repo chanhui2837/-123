@@ -137,6 +137,7 @@ export function publicUser(u: UserDoc) {
     ownedPieces: u.ownedPieces ?? [],
     ownedPets: u.ownedPets ?? [],
     pet: u.pet ?? null,
+    daily: u.daily ?? null,
     createdAt: u.createdAt,
   };
 }

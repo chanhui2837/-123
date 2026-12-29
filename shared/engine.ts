@@ -21,6 +21,7 @@ import {
   formatMoney,
 } from './board.js';
 import type {
+  GameStats,
   CardCounts,
   GameAction,
   GameEvent,
@@ -340,6 +341,12 @@ function penaltyUp(st: GameState, p: PlayerState, amount: number, pct: number, e
   return amount + add;
 }
 
+/** 이번 게임 기록 */
+export function gs(p: PlayerState): GameStats {
+  if (!p.gstats) p.gstats = { tollIn: 0, tollOut: 0, doubles: 0, bought: 0, built: 0, items: 0, island: 0, takeovers: 0 };
+  return p.gstats;
+}
+
 /** 게임 중 코인 적립 */
 function earnCoins(p: PlayerState, n: number) {
   if (p.isBot) return;
@@ -451,6 +458,7 @@ function freeUpgrade(st: GameState, p: PlayerState, tile: number, ev: GameEvent[
   if (!label) return false;
   const kind = o.hotel ? 'hotel' : o.building ? 'building' : 'villa';
   ev.push({ type: 'build', player: p.id, tile, kind, cost: 0 });
+  gs(p).built++;
   log(st, `🏗️ 「${via}」로 ${TILES[tile].name}에 ${label}이(가) 공짜로 지어졌습니다. (통행료 ${formatMoney(tollFor(tile, o))}원)`, 'build', p.id);
   return true;
 }
@@ -667,6 +675,7 @@ function sendToIsland(st: GameState, p: PlayerState, ev: GameEvent[], reason: st
   const short = eff(st, p, 'islandShort');
   const extra = (eff(st, p, 'islandExtra')?.turns ?? 0) + (petEff(p, 'islandExtra')?.turns ?? 0);
   p.islandTurns = Math.min(6, (short ? short.turns : ISLAND_TURNS) + extra);
+  gs(p).island++;
   p.doubles = 0;
   p.freedRoll = false;
   ev.push({ type: 'island', player: p.id });
@@ -1049,6 +1058,8 @@ function resolveTile(st: GameState, p: PlayerState, ev: GameEvent[], depth = 0, 
 function payToll(st: GameState, p: PlayerState, ownerId: string, tile: number, amount: number, ev: GameEvent[]) {
   const owner = playerById(st, ownerId)!;
   ev.push({ type: 'toll', from: p.id, to: ownerId, tile, amount, big: amount >= 800 });
+  gs(owner).tollIn += amount;
+  gs(p).tollOut += amount;
   log(st, `💸 ${p.name}님이 ${owner.name}님의 ${TILES[tile].name}에 통행료 ${formatMoney(amount)}원을 냅니다.`, 'toll', p.id);
   // 받는 사람의 통행료 보너스 (은행이 추가 지급)
   const tb = eff(st, owner, 'tollBonus');
@@ -1088,6 +1099,7 @@ function forceBuy(st: GameState, p: PlayerState, tile: number, price: number, ev
   transfer(st, p, price, owner.id, `${TILES[tile].name} 강제 인수`, ev);
   o.owner = p.id;
   o.boughtTurn = st.turnCounter;
+  gs(p).takeovers++;
   ev.push({ type: 'deed', from: owner.id, to: p.id, tile });
   log(st, `📜 ${p.name}님이 ${owner.name}님의 ${TILES[tile].name}을(를) ${formatMoney(price)}원에 강제 인수했습니다.`, 'trade', p.id);
 }
@@ -1266,6 +1278,7 @@ export function applyAction(orig: GameState, actorId: string, action: GameAction
         ev.push({ type: 'dice', player: actor.id, dice: d, double: dbl });
         log(st, `🎲 ${actor.name}님이 ${d[0]} + ${d[1]} = ${d[0] + d[1]}${dbl ? ' (더블!)' : ''}`, 'info', actor.id);
         diceSkills(st, actor, d, ev);
+        if (dbl) gs(actor).doubles++;
         const pdc = petEff(actor, 'doubleCash');
         if (pdc && dbl) firePet(st, actor, ev, '더블!', pdc.amount);
 
@@ -1331,6 +1344,7 @@ export function applyAction(orig: GameState, actorId: string, action: GameAction
         ev.push({ type: 'buy', player: actor.id, tile, price }, { type: 'money', player: actor.id, delta: -price, reason: `${t.name} 구매` });
         log(st, `🏠 ${actor.name}님이 ${t.name}을(를) ${formatMoney(price)}원에 구매했습니다.`, 'buy', actor.id);
         earnCoins(actor, PLAY_COINS.buy);
+        gs(actor).bought++;
         st.phase = 'roll';
         st.pending = null;
         if (st.settings.special) afterBuy(st, actor, tile, price < t.price!, ev);
@@ -1375,6 +1389,7 @@ export function applyAction(orig: GameState, actorId: string, action: GameAction
         }
         ev.push({ type: 'build', player: actor.id, tile, kind: action.kind, cost }, { type: 'money', player: actor.id, delta: -cost, reason: '건설' });
         earnCoins(actor, PLAY_COINS.build);
+        gs(actor).built++;
         const label = action.kind === 'villa' ? `별장(${o.villas}채)` : action.kind === 'building' ? '빌딩' : '호텔';
         log(st, `🏗️ ${actor.name}님이 ${TILES[tile].name}에 ${label}을(를) 지었습니다. (${formatMoney(cost)}원 · 통행료 ${formatMoney(tollFor(tile, o))}원)`, 'build', actor.id);
         break;
@@ -1715,6 +1730,7 @@ function useItem(st: GameState, actor: PlayerState, action: Extract<GameAction, 
   actor.items.splice(idx, 1);
   actor.itemUsedTurn = st.turnCounter;
   earnCoins(actor, PLAY_COINS.item);
+  gs(actor).items++;
   ev.push({ type: 'item', player: actor.id, item: id, action: 'use', target: target?.id, text: def.name });
   log(st, `🃏 ${actor.name}님이 「${def.emoji} ${def.name}」 카드를 썼습니다!${target ? ` (대상: ${target.name})` : ''}`, 'item', actor.id);
 
