@@ -147,3 +147,77 @@ export function Hotel({ color, size = 16 }: { color: string; size?: number }) {
     </svg>
   );
 }
+
+// ------------------------------------------------------------
+// 칸 위에 서 있는 입체 미니어처 건물 (앞면 + 옆면 + 지붕은 주인 색)
+// lit: 밤에 창문에 불이 켜짐
+// ------------------------------------------------------------
+function shade(hex: string, amt: number) {
+  const n = parseInt(hex.replace('#', ''), 16);
+  const c = (v: number) => Math.max(0, Math.min(255, Math.round(v + 255 * amt)));
+  const r = c((n >> 16) & 255);
+  const g = c((n >> 8) & 255);
+  const b = c(n & 255);
+  return `rgb(${r},${g},${b})`;
+}
+
+export function Villa3D({ color, size, lit }: { color: string; size: number; lit?: boolean }) {
+  const win = lit ? '#fde047' : '#bae6fd';
+  return (
+    <svg viewBox="0 0 30 30" width={size} height={size} style={{ overflow: 'visible' }}>
+      <ellipse cx="15" cy="28" rx="12" ry="2.4" fill="rgba(0,0,0,.35)" />
+      <path d="M4 16 L4 28 L18 28 L18 16Z" fill="#f8fafc" stroke={O} strokeWidth="1.3" />
+      <path d="M18 16 L26 12 L26 24 L18 28Z" fill="#cbd5e1" stroke={O} strokeWidth="1.3" strokeLinejoin="round" />
+      <path d="M2 17 L11 7 L20 17Z" fill={color} stroke={O} strokeWidth="1.3" strokeLinejoin="round" />
+      <path d="M11 7 L19 3 L28 13 L20 17Z" fill={shade(color, -0.18)} stroke={O} strokeWidth="1.3" strokeLinejoin="round" />
+      <rect x="9" y="21" width="4" height="7" fill={shade(color, -0.3)} stroke={O} strokeWidth=".8" />
+      <rect x="5.5" y="19" width="3" height="3" fill={win} stroke={O} strokeWidth=".6" />
+      <rect x="14" y="19" width="3" height="3" fill={win} stroke={O} strokeWidth=".6" />
+    </svg>
+  );
+}
+
+export function Building3D({ color, size, lit }: { color: string; size: number; lit?: boolean }) {
+  const win = lit ? '#fde047' : '#e0f2fe';
+  return (
+    <svg viewBox="0 0 30 44" width={size * 0.7} height={size} style={{ overflow: 'visible' }}>
+      <ellipse cx="15" cy="42" rx="13" ry="2.6" fill="rgba(0,0,0,.35)" />
+      <path d="M4 10 L4 42 L18 42 L18 10Z" fill={color} stroke={O} strokeWidth="1.3" />
+      <path d="M18 10 L26 6 L26 38 L18 42Z" fill={shade(color, -0.22)} stroke={O} strokeWidth="1.3" strokeLinejoin="round" />
+      <path d="M4 10 L12 6 L26 6 L18 10Z" fill={shade(color, 0.2)} stroke={O} strokeWidth="1.3" strokeLinejoin="round" />
+      {[14, 20, 26, 32].map((y) => (
+        <g key={y}>
+          <rect x="6" y={y} width="4" height="3.4" fill={win} stroke={O} strokeWidth=".5" />
+          <rect x="12" y={y} width="4" height="3.4" fill={win} stroke={O} strokeWidth=".5" />
+          <path d={`M20 ${y + 0.5} L24 ${y - 1.5} L24 ${y + 1.9} L20 ${y + 3.9}Z`} fill={lit ? '#facc15' : '#94a3b8'} opacity=".8" />
+        </g>
+      ))}
+      <rect x="9" y="37" width="4" height="5" fill="#334155" />
+    </svg>
+  );
+}
+
+export function Hotel3D({ color, size, lit }: { color: string; size: number; lit?: boolean }) {
+  const win = lit ? '#fde047' : '#e0f2fe';
+  return (
+    <svg viewBox="0 0 36 54" width={size * 0.75} height={size * 1.12} style={{ overflow: 'visible' }}>
+      <ellipse cx="18" cy="52" rx="16" ry="3" fill="rgba(0,0,0,.4)" />
+      {lit && <ellipse cx="14" cy="30" rx="16" ry="24" fill="#fde047" opacity=".18" />}
+      <path d="M4 12 L4 52 L22 52 L22 12Z" fill="#f8fafc" stroke={O} strokeWidth="1.3" />
+      <path d="M22 12 L32 7 L32 47 L22 52Z" fill="#cbd5e1" stroke={O} strokeWidth="1.3" strokeLinejoin="round" />
+      <path d="M2 12 L12 4 L34 4 L24 12Z" fill={color} stroke={O} strokeWidth="1.3" strokeLinejoin="round" />
+      <path d="M2 12 L24 12 L24 15 L2 15Z" fill={shade(color, -0.2)} stroke={O} strokeWidth="1" />
+      <path d="M17 4 L17 -3 M17 -3 L23 -1 L17 1" stroke={O} strokeWidth="1" fill={color} />
+      <text x="13" y="12" textAnchor="middle" fontSize="7" fontWeight="900" fill="#fff" stroke={O} strokeWidth=".4">H</text>
+      {[18, 24, 30, 36, 42].map((y) => (
+        <g key={y}>
+          {[6, 11, 16].map((x) => (
+            <rect key={x} x={x} y={y} width="3.6" height="3.6" fill={win} stroke={O} strokeWidth=".45" />
+          ))}
+          <path d={`M24 ${y} L30 ${y - 3} L30 ${y + 1} L24 ${y + 4}Z`} fill={lit ? '#facc15' : '#94a3b8'} opacity=".75" />
+        </g>
+      ))}
+      <path d="M9 52 L9 47 Q13 44 17 47 L17 52" fill={color} stroke={O} strokeWidth=".8" />
+    </svg>
+  );
+}

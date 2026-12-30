@@ -5,6 +5,7 @@ import { buildCostFor, skillOf, canBuildNow, effectiveToll, liquidationValue, ow
 import type { CardCounts, ChatEntry, GameState, LogEntry, Ownership, PlayerState, Trade, TradeTerms } from '@shared/types';
 import { Avatar, Modal } from '../components/ui';
 import { CoinChip, PetChip, SkillBadge, StatusChips } from './Items';
+import { Landmark } from './Landmarks';
 import { PieceView } from '../components/Piece';
 import { sound } from '../sound';
 
@@ -221,11 +222,17 @@ export function TileInfo({
   return (
     <Modal open onClose={onClose} title={t.name}>
       <div className="space-y-3">
-        {t.region && (
-          <div className="text-sm text-white/50">
-            {t.region}
-            {t.kind === 'city' ? ` · ${GROUP_NAMES[t.group!]}` : ''}
+        {t.kind === 'city' ? (
+          <div className="flex items-center gap-3 rounded-xl p-2" style={{ background: `linear-gradient(135deg, ${GROUP_COLORS[t.group!]}33, transparent)` }}>
+            <div className="grid h-16 w-16 shrink-0 place-items-center rounded-xl bg-white/90 shadow-inner">
+              <Landmark city={t.name} size={52} />
+            </div>
+            <div className="text-sm text-white/60">
+              {t.region} · {GROUP_NAMES[t.group!]}
+            </div>
           </div>
+        ) : (
+          t.region && <div className="text-sm text-white/50">{t.region}</div>
         )}
         {t.kind === 'city' && <div className="h-2 rounded-full" style={{ background: GROUP_COLORS[t.group!] }} />}
         {isProperty(t) && (

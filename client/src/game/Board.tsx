@@ -1,10 +1,11 @@
-import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { GROUP_COLORS, TILES, formatMoney, type TileDef } from '@shared/board';
+import { GROUP_COLORS, GROUP_NAMES, TILES, formatMoney, type TileDef } from '@shared/board';
 import { petById } from '@shared/shop';
 import type { Ownership, PlayerState } from '@shared/types';
 import { pct, pieceSpot, tileRect, TOTAL, CORNER } from './layout';
-import { SpecialIcon, Villa, Building, Hotel } from './TileArt';
+import { SpecialIcon, Villa3D, Building3D, Hotel3D } from './TileArt';
+import { Landmark } from './Landmarks';
 import { PieceView } from '../components/Piece';
 
 export interface TileFx {
@@ -21,9 +22,9 @@ function tileBg(t: TileDef) {
     case 'start':
       return 'linear-gradient(135deg,#dcfce7,#86efac)';
     case 'island':
-      return 'linear-gradient(135deg,#e0f2fe,#7dd3fc)';
+      return 'linear-gradient(180deg,#e0f2fe 0%,#bae6fd 55%,#38bdf8 100%)';
     case 'space':
-      return 'linear-gradient(135deg,#312e81,#1e1b4b)';
+      return 'radial-gradient(circle at 30% 30%,#4338ca,#1e1b4b 70%)';
     case 'fundReceive':
       return 'linear-gradient(135deg,#fee2e2,#fca5a5)';
     case 'fundPay':
@@ -33,8 +34,16 @@ function tileBg(t: TileDef) {
     case 'special':
       return 'linear-gradient(160deg,#fff7ed,#fed7aa)';
     default:
-      return 'linear-gradient(160deg,#ffffff,#eef0f8)';
+      return 'linear-gradient(160deg,#fffdf7,#f1efe7)';
   }
+}
+
+/** 시간대 조명 (게임 진행도 0~1) */
+function lighting(progress: number) {
+  if (progress < 0.18) return { color: 'rgba(251,207,232,.16)', night: false };
+  if (progress < 0.6) return { color: 'rgba(255,255,255,0)', night: false };
+  if (progress < 0.82) return { color: 'rgba(251,146,60,.2)', night: false };
+  return { color: 'rgba(30,27,75,.3)', night: true };
 }
 
 const Tile = memo(function Tile({
@@ -44,6 +53,10 @@ const Tile = memo(function Tile({
   onClick,
   selectable,
   highlight,
+  pressed,
+  mono,
+  fund,
+  lite,
 }: {
   t: TileDef;
   o?: Ownership;
@@ -51,107 +64,271 @@ const Tile = memo(function Tile({
   onClick: () => void;
   selectable: boolean;
   highlight: boolean;
+  pressed: boolean;
+  /** 같은 색 그룹을 한 사람이 모두 가짐 */
+  mono: boolean;
+  fund: number;
+  lite: boolean;
 }) {
   const r = tileRect(t.index);
   const isCorner = r.side === 'corner';
   const band = t.kind === 'city' ? GROUP_COLORS[t.group!] : t.kind === 'special' ? '#f59e0b' : null;
-  const vertical = r.side === 'left' || r.side === 'right';
-  // 색 띠는 보드 안쪽에 위치
+  const BAND = '24%';
   const bandStyle: React.CSSProperties =
     r.side === 'bottom'
-      ? { top: 0, left: 0, right: 0, height: '26%' }
+      ? { top: 0, left: 0, right: 0, height: BAND }
       : r.side === 'top'
-        ? { bottom: 0, left: 0, right: 0, height: '26%' }
+        ? { bottom: 0, left: 0, right: 0, height: BAND }
         : r.side === 'left'
-          ? { right: 0, top: 0, bottom: 0, width: '26%' }
-          : { left: 0, top: 0, bottom: 0, width: '26%' };
+          ? { right: 0, top: 0, bottom: 0, width: BAND }
+          : { left: 0, top: 0, bottom: 0, width: BAND };
   const contentStyle: React.CSSProperties =
     r.side === 'bottom'
-      ? { top: '26%', left: 0, right: 0, bottom: 0 }
+      ? { top: BAND, left: 0, right: 0, bottom: 0 }
       : r.side === 'top'
-        ? { top: 0, left: 0, right: 0, bottom: '26%' }
+        ? { top: 0, left: 0, right: 0, bottom: BAND }
         : r.side === 'left'
-          ? { left: 0, top: 0, bottom: 0, right: '26%' }
+          ? { left: 0, top: 0, bottom: 0, right: BAND }
           : r.side === 'right'
-            ? { right: 0, top: 0, bottom: 0, left: '26%' }
+            ? { right: 0, top: 0, bottom: 0, left: BAND }
             : { inset: 0 };
+  const horizontal = r.side === 'left' || r.side === 'right';
+  const ring = owner ? `inset 0 0 0 2.5px ${owner.color}` : highlight ? 'inset 0 0 0 3px #fde047' : '';
+  const bevel = 'inset 0 1px 0 rgba(255,255,255,.85), inset 0 -2px 0 rgba(0,0,0,.12), 0 2px 0 rgba(0,0,0,.35), 0 3px 6px rgba(0,0,0,.35)';
 
   return (
-    <button
-      onClick={onClick}
-      className={`absolute overflow-hidden text-ink-950 transition-[filter,box-shadow] duration-200 hover:z-20 hover:brightness-110 ${selectable ? 'z-10 animate-pulse cursor-pointer ring-4 ring-cyan-300' : ''}`}
-      style={{
-        left: pct(r.x),
-        top: pct(r.y),
-        width: pct(r.w),
-        height: pct(r.h),
-        background: tileBg(t),
-        border: '1px solid rgba(30,27,46,.35)',
-        boxShadow: owner ? `inset 0 0 0 3px ${owner.color}` : highlight ? 'inset 0 0 0 3px #fde047' : undefined,
-      }}
+    <div
+      className="absolute"
+      style={{ left: pct(r.x), top: pct(r.y), width: pct(r.w), height: pct(r.h), padding: '0.22%' }}
     >
-      {band && (
-        <div className="absolute flex items-center justify-center gap-[2%]" style={{ ...bandStyle, background: band, flexDirection: vertical ? 'column' : 'row' }}>
-          {o && t.kind === 'city' && (
+      <button
+        onClick={onClick}
+        title={t.kind === 'city' ? `${t.name} (${t.region})` : t.name}
+        className={`relative h-full w-full overflow-hidden rounded-[6%] text-ink-950 transition-[transform,filter,box-shadow] duration-150 hover:z-20 hover:brightness-110 ${selectable ? 'z-10 animate-pulse cursor-pointer ring-4 ring-cyan-300' : ''}`}
+        style={{
+          background: tileBg(t),
+          boxShadow: [ring, bevel].filter(Boolean).join(', '),
+          transform: pressed ? 'translateY(2px) scale(0.95)' : undefined,
+          filter: pressed ? 'brightness(.9)' : undefined,
+        }}
+      >
+        {band && (
+          <div
+            className="absolute flex items-center justify-center"
+            style={{
+              ...bandStyle,
+              background: `linear-gradient(${horizontal ? '90deg' : '180deg'}, ${band}, ${band}cc)`,
+              boxShadow: 'inset 0 1px 0 rgba(255,255,255,.45)',
+            }}
+          >
+            {mono && owner && (
+              <span className="text-[0.85em] drop-shadow" title={`${owner.name}님이 ${GROUP_NAMES[t.group!]} 그룹 독점`}>
+                👑
+              </span>
+            )}
+            {o && t.kind === 'special' && <span className="text-[0.85em]">⭐</span>}
+          </div>
+        )}
+        {/* 독점: 주인 색으로 은은하게 빛남 */}
+        {mono && owner && <div className={`pointer-events-none absolute inset-0 ${lite ? '' : 'board-mono'}`} style={{ boxShadow: `inset 0 0 0.9em ${owner.color}, inset 0 0 0 2px ${owner.color}` }} />}
+        <div className="absolute flex flex-col items-center justify-center px-[3%] text-center leading-tight" style={contentStyle}>
+          {isCorner ? (
+            <CornerContent t={t} fund={fund} lite={lite} />
+          ) : t.kind === 'key' ? (
             <>
-              {Array.from({ length: o.villas }).map((_, i) => (
-                <motion.span key={`v${i}`} initial={{ scale: 0, y: -10 }} animate={{ scale: 1, y: 0 }} transition={{ type: 'spring', stiffness: 400, damping: 12 }}>
-                  <Villa color={owner?.color ?? '#fff'} size={11} />
-                </motion.span>
-              ))}
-              {o.building && (
-                <motion.span initial={{ scale: 0, y: -10 }} animate={{ scale: 1, y: 0 }} transition={{ type: 'spring', stiffness: 400, damping: 12 }}>
-                  <Building color={owner?.color ?? '#fff'} size={13} />
-                </motion.span>
-              )}
-              {o.hotel && (
-                <motion.span initial={{ scale: 0, y: -10 }} animate={{ scale: 1, y: 0 }} transition={{ type: 'spring', stiffness: 400, damping: 12 }}>
-                  <Hotel color={owner?.color ?? '#fff'} size={14} />
-                </motion.span>
-              )}
+              <SpecialIcon kind="key" size={22} />
+              <div className="mt-0.5 font-display text-[0.85em] text-amber-900">황금열쇠</div>
+              {!lite && <div className="board-glint pointer-events-none absolute inset-0" />}
+            </>
+          ) : t.kind === 'fundPay' ? (
+            <>
+              <SpecialIcon kind="fundPay" size={22} />
+              <div className="font-display text-[0.8em] text-purple-900">기금 납부</div>
+              <div className="text-[0.7em] font-bold">15만</div>
+            </>
+          ) : t.kind === 'special' ? (
+            <>
+              <div className={lite ? '' : 'board-bob'}>
+                <SpecialIcon kind={SPECIAL_ICON[t.index]} size={22} />
+              </div>
+              <div className="font-display text-[0.8em]">{t.name.replace(' 여객기', '').replace(' 엘리자베스호', 'E호')}</div>
+              <div className="text-[0.68em] font-bold text-orange-800">{formatMoney(t.price!)}</div>
+            </>
+          ) : (
+            <>
+              <Landmark city={t.name} size="2.35em" />
+              <div className="mt-[1px] font-display text-[0.84em] tracking-tight" style={{ wordBreak: 'keep-all' }}>
+                {t.name === '부에노스아이레스' ? '부에노스' : t.name}
+              </div>
+              <div className="text-[0.66em] font-bold text-indigo-900">{formatMoney(t.price!)}</div>
             </>
           )}
-          {o && t.kind === 'special' && <span className="text-[0.9em]">⭐</span>}
         </div>
-      )}
-      <div className="absolute flex flex-col items-center justify-center px-[3%] text-center leading-tight" style={contentStyle}>
-        {isCorner ? (
-          <>
-            <SpecialIcon kind={t.kind} size={34} />
-            <div className={`mt-0.5 font-display text-[1.15em] ${t.kind === 'space' ? 'text-white' : ''}`}>{t.name}</div>
-            {t.kind === 'start' && <div className="text-[0.75em] font-bold text-emerald-900">월급 20만</div>}
-          </>
-        ) : t.kind === 'key' ? (
-          <>
-            <SpecialIcon kind="key" size={22} />
-            <div className="mt-0.5 font-display text-[0.85em] text-amber-900">황금열쇠</div>
-          </>
-        ) : t.kind === 'fundPay' ? (
-          <>
-            <SpecialIcon kind="fundPay" size={22} />
-            <div className="font-display text-[0.8em] text-purple-900">기금 납부</div>
-            <div className="text-[0.7em] font-bold">15만</div>
-          </>
-        ) : t.kind === 'special' ? (
-          <>
-            <SpecialIcon kind={SPECIAL_ICON[t.index]} size={22} />
-            <div className="font-display text-[0.82em]">{t.name.replace(' 여객기', '').replace(' 엘리자베스호', 'E호')}</div>
-            <div className="text-[0.7em] font-bold text-orange-800">{formatMoney(t.price!)}</div>
-          </>
-        ) : (
-          <>
-            <div className="font-display text-[0.92em] tracking-tight" style={{ wordBreak: 'keep-all' }}>
-              {t.name === '부에노스아이레스' ? '부에노스' : t.name}
-            </div>
-            <div className="text-[0.62em] text-black/45">{t.region}</div>
-            <div className="mt-[1px] text-[0.72em] font-bold text-indigo-900">{formatMoney(t.price!)}</div>
-          </>
+        {owner && (
+          <div
+            className="absolute right-[4%] top-[4%] h-[0.95em] w-[0.95em] rounded-full border-2 border-white shadow"
+            style={{ background: owner.color }}
+            title={`${owner.name} 소유`}
+          />
         )}
+      </button>
+    </div>
+  );
+});
+
+/** 모서리 칸: 살아 움직이는 특수 칸 */
+function CornerContent({ t, fund, lite }: { t: TileDef; fund: number; lite: boolean }) {
+  if (t.kind === 'island')
+    return (
+      <>
+        <div className={lite ? '' : 'board-sway'}>
+          <SpecialIcon kind="island" size={34} />
+        </div>
+        <div className="mt-0.5 font-display text-[1.15em]">{t.name}</div>
+        {!lite && (
+          <div className="pointer-events-none absolute bottom-0 left-0 h-[22%] w-full overflow-hidden opacity-80">
+            <svg viewBox="0 0 200 20" preserveAspectRatio="none" className="board-wave h-full w-[200%]">
+              <path d="M0 10 Q12 2 25 10 T50 10 T75 10 T100 10 T125 10 T150 10 T175 10 T200 10 V20 H0Z" fill="#0ea5e9" />
+              <path d="M0 14 Q12 8 25 14 T50 14 T75 14 T100 14 T125 14 T150 14 T175 14 T200 14 V20 H0Z" fill="#0284c7" />
+            </svg>
+          </div>
+        )}
+      </>
+    );
+  if (t.kind === 'space')
+    return (
+      <>
+        <div className={lite ? '' : 'board-bob'}>
+          <SpecialIcon kind="space" size={34} />
+        </div>
+        <div className="mt-0.5 font-display text-[1.15em] text-white">{t.name}</div>
+        {!lite &&
+          [
+            [12, 18],
+            [80, 12],
+            [70, 78],
+            [20, 70],
+            [50, 8],
+          ].map(([x, y], i) => (
+            <motion.span
+              key={i}
+              className="pointer-events-none absolute h-[3px] w-[3px] rounded-full bg-white"
+              style={{ left: `${x}%`, top: `${y}%` }}
+              animate={{ opacity: [0.2, 1, 0.2] }}
+              transition={{ duration: 1.6 + i * 0.4, repeat: Infinity }}
+            />
+          ))}
+      </>
+    );
+  if (t.kind === 'fundReceive') {
+    const coins = Math.min(6, Math.ceil(fund / 150));
+    return (
+      <>
+        <div className="relative">
+          <SpecialIcon kind="fundReceive" size={30} />
+        </div>
+        <div className="mt-0.5 font-display text-[0.95em] leading-tight">
+          사회복지기금
+          <br />
+          수령처
+        </div>
+        <div className="mt-[2px] flex items-end gap-[1px]">
+          {Array.from({ length: coins }).map((_, i) => (
+            <motion.span
+              key={i}
+              initial={{ y: -8, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              className="block h-[0.55em] w-[0.75em] rounded-[50%] border border-amber-700 bg-gradient-to-b from-yellow-200 to-amber-400"
+              style={{ marginBottom: (i % 3) * 2 }}
+            />
+          ))}
+        </div>
+        <div className="text-[0.75em] font-black text-rose-800">{fund > 0 ? `${formatMoney(fund)}원` : '비어 있음'}</div>
+      </>
+    );
+  }
+  return (
+    <>
+      <div className={lite ? '' : 'board-bob'}>
+        <SpecialIcon kind={t.kind} size={34} />
       </div>
-      {owner && (
-        <div className="absolute right-[3%] top-[3%] h-[0.9em] w-[0.9em] rounded-full border border-ink-950/50" style={{ background: owner.color }} title={`${owner.name} 소유`} />
+      <div className="mt-0.5 font-display text-[1.15em]">{t.name}</div>
+      {t.kind === 'start' && <div className="text-[0.75em] font-bold text-emerald-900">월급 20만</div>}
+    </>
+  );
+}
+
+/** 중앙 판: 세계지도 + 흘러가는 구름 + 가끔 지나가는 비행기 */
+const CenterArt = memo(function CenterArt({ night, lite }: { night: boolean; lite: boolean }) {
+  return (
+    <>
+      <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full" preserveAspectRatio="none">
+        <defs>
+          <radialGradient id="ocean" cx="50%" cy="45%" r="70%">
+            <stop offset="0%" stopColor={night ? '#1e3a8a' : '#2563eb'} />
+            <stop offset="60%" stopColor={night ? '#172554' : '#1d4ed8'} />
+            <stop offset="100%" stopColor={night ? '#0b1033' : '#1e3a8a'} />
+          </radialGradient>
+          <pattern id="grid" width="10" height="10" patternUnits="userSpaceOnUse">
+            <path d="M10 0 L0 0 0 10" fill="none" stroke="#93c5fd" strokeWidth=".15" opacity=".5" />
+          </pattern>
+        </defs>
+        <rect width="100" height="100" fill="url(#ocean)" />
+        <rect width="100" height="100" fill="url(#grid)" />
+        <g fill={night ? '#166534' : '#22c55e'} stroke={night ? '#14532d' : '#15803d'} strokeWidth=".5" opacity=".85">
+          <path d="M10 22 q8 -9 21 -5 q7 4 2 10 q-4 3 -7 9 q-3 6 -9 3 q-2 -6 -6 -8 q-4 -4 -1 -9z" />
+          <path d="M27 50 q7 -2 9 5 q2 8 -3 16 q-3 6 -6 8 q-2 -8 -2 -14 q-2 -8 2 -15z" />
+          <path d="M47 21 q6 -4 13 -2 q2 4 -2 6 q-5 2 -9 2 q-3 -2 -2 -6z" />
+          <path d="M46 35 q9 -4 15 2 q4 6 0 14 q-3 8 -8 11 q-5 -6 -6 -12 q-4 -7 -1 -15z" />
+          <path d="M61 17 q13 -7 26 0 q4 6 -2 12 q-6 4 -12 2 q-4 6 -9 4 q-4 -6 -2 -10 q-3 -4 -1 -8z" />
+          <path d="M75 61 q7 -3 11 0 q2 4 -2 7 q-6 2 -9 -1 q-2 -3 0 -6z" />
+        </g>
+        {night && (
+          <g fill="#fde047">
+            {[
+              [18, 25],
+              [24, 30],
+              [52, 24],
+              [56, 22],
+              [70, 22],
+              [80, 24],
+              [33, 60],
+              [55, 44],
+              [80, 64],
+              [66, 28],
+            ].map(([x, y], i) => (
+              <circle key={i} cx={x} cy={y} r=".7" opacity=".9" />
+            ))}
+          </g>
+        )}
+        <path d="M5 50 Q50 40 95 50" stroke="#fde68a" strokeWidth=".25" strokeDasharray="1.5 1.5" fill="none" opacity=".6" />
+      </svg>
+      {!lite && (
+        <>
+          {[
+            { top: '14%', w: '30%', dur: 46, delay: -10 },
+            { top: '46%', w: '22%', dur: 60, delay: -35 },
+            { top: '72%', w: '26%', dur: 52, delay: -20 },
+          ].map((c, i) => (
+            <div key={i} className="board-cloud pointer-events-none absolute left-0" style={{ top: c.top, width: c.w, animationDuration: `${c.dur}s`, animationDelay: `${c.delay}s` }}>
+              <div className="h-[1.6em] w-full rounded-full bg-white/25 blur-[6px]" />
+            </div>
+          ))}
+          <motion.div
+            className="pointer-events-none absolute text-[1.6em]"
+            initial={{ left: '-10%', top: '70%', rotate: -18 }}
+            animate={{ left: ['-10%', '110%'], top: ['70%', '22%'] }}
+            transition={{ duration: 9, repeat: Infinity, repeatDelay: 14, ease: 'linear' }}
+            style={{ filter: 'drop-shadow(0 4px 3px rgba(0,0,0,.4))' }}
+          >
+            <svg viewBox="0 0 64 64" width="1.4em" height="1.4em">
+              <path d="M6 34 L40 30 Q54 28 58 32 Q54 36 40 34Z" fill="#f8fafc" stroke="#1e1b2e" strokeWidth="2.5" strokeLinejoin="round" />
+              <path d="M26 31 L36 16 L40 16 L36 31Z M26 34 L36 48 L40 48 L36 34Z M8 33 L6 24 L10 24 L14 32Z" fill="#ef4444" stroke="#1e1b2e" strokeWidth="2" strokeLinejoin="round" />
+            </svg>
+          </motion.div>
+        </>
       )}
-    </button>
+    </>
   );
 });
 
@@ -159,6 +336,21 @@ export interface PieceAnim {
   pos: number;
   step: number;
   mode: 'walk' | 'fly' | 'jump' | 'back' | 'none';
+}
+
+/** 건물이 서는 위치 (칸 안쪽 색 띠 위, % 좌표) */
+function buildSpot(tile: number, k: number, n: number) {
+  const r = tileRect(tile);
+  const along = (k - (n - 1) / 2) * 0.28; // 여러 채면 나란히
+  let x = r.x + r.w / 2;
+  let y = r.y + r.h / 2;
+  if (r.side === 'bottom') y = r.y + r.h * 0.2;
+  if (r.side === 'top') y = r.y + r.h * 0.86;
+  if (r.side === 'left') x = r.x + r.w * 0.86;
+  if (r.side === 'right') x = r.x + r.w * 0.14;
+  if (r.side === 'bottom' || r.side === 'top') x += along;
+  else y += along;
+  return { left: (x / TOTAL) * 100, top: (y / TOTAL) * 100 };
 }
 
 export function Board({
@@ -174,6 +366,10 @@ export function Board({
   shake,
   lastLanded,
   emotes,
+  progress = 0,
+  fund = 0,
+  lite = false,
+  focus = null,
 }: {
   props: Record<string, Ownership>;
   players: PlayerState[];
@@ -188,6 +384,14 @@ export function Board({
   lastLanded: number | null;
   /** 말 머리 위 감정 표현 말풍선 */
   emotes?: Record<string, { emoji: string; id: number }>;
+  /** 게임 진행도 0~1 (시간대 조명) */
+  progress?: number;
+  /** 사회복지기금 적립액 */
+  fund?: number;
+  /** 연출 줄이기 */
+  lite?: boolean;
+  /** 카메라: 이 칸 쪽으로 살짝 다가감 */
+  focus?: { tile: number; zoom: number } | null;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [px, setPx] = useState(600);
@@ -207,11 +411,69 @@ export function Board({
     if (!byTile.has(pos)) byTile.set(pos, []);
     byTile.get(pos)!.push(p);
   }
+  const light = lighting(progress);
+
+  // 같은 색 그룹을 한 사람이 모두 가졌는지
+  const mono = useMemo(() => {
+    const out: Record<number, string> = {};
+    for (let g = 0; g < 4; g++) {
+      const cities = TILES.filter((t) => t.kind === 'city' && t.group === g);
+      const first = props[String(cities[0].index)]?.owner;
+      if (first && cities.every((t) => props[String(t.index)]?.owner === first)) out[g] = first;
+    }
+    return out;
+  }, [props]);
+
+  // 말이 지나간 칸: 살짝 눌리고 빛 자국이 남는다
+  const [pressed, setPressed] = useState<Record<number, number>>({});
+  const [trail, setTrail] = useState<{ id: number; tile: number; color: string }[]>([]);
+  const prevPos = useRef<Record<string, number>>({});
+  const tid = useRef(0);
+  useEffect(() => {
+    for (const p of alive) {
+      const a = anim[p.id];
+      const pos = a?.pos ?? p.pos;
+      const before = prevPos.current[p.id];
+      prevPos.current[p.id] = pos;
+      if (before === undefined || before === pos || !a || (a.mode !== 'walk' && a.mode !== 'back')) continue;
+      const id = ++tid.current;
+      setPressed((m) => ({ ...m, [pos]: id }));
+      setTimeout(() => setPressed((m) => (m[pos] === id ? Object.fromEntries(Object.entries(m).filter(([k]) => Number(k) !== pos)) : m)), 180);
+      if (!lite) {
+        setTrail((t) => [...t.slice(-24), { id, tile: pos, color: p.color }]);
+        setTimeout(() => setTrail((t) => t.filter((x) => x.id !== id)), 1300);
+      }
+    }
+  });
+
+  // 도착한 칸에 반짝이 터짐
+  const [land, setLand] = useState<{ id: number; tile: number } | null>(null);
+  useEffect(() => {
+    if (lastLanded == null || lite) return;
+    const id = ++tid.current;
+    setLand({ id, tile: lastLanded });
+    const t = setTimeout(() => setLand((l) => (l?.id === id ? null : l)), 900);
+    return () => clearTimeout(t);
+  }, [lastLanded, lite]);
 
   const inner = (CORNER / TOTAL) * 100;
+  const center3 = (tile: number) => {
+    const r = tileRect(tile);
+    return { left: ((r.x + r.w / 2) / TOTAL) * 100, top: ((r.y + r.h / 2) / TOTAL) * 100 };
+  };
+  const bSize = Math.max(14, pieceSize * 0.62);
 
   return (
     <div ref={wrapRef} className="relative mx-auto aspect-square w-full" style={{ perspective: '1600px', fontSize: Math.max(6.5, px / 66) }}>
+      <div
+        className="absolute inset-0"
+        style={{
+          transformStyle: 'preserve-3d',
+          transition: 'transform .7s cubic-bezier(.3,.7,.3,1), transform-origin .7s cubic-bezier(.3,.7,.3,1)',
+          transformOrigin: focus && !lite ? `${center3(focus.tile).left}% ${center3(focus.tile).top}%` : '50% 50%',
+          transform: focus && !lite ? `scale(${focus.zoom})` : 'scale(1)',
+        }}
+      >
       <motion.div
         key={shake}
         animate={shake ? { x: [0, -10, 9, -7, 5, 0], y: [0, 5, -6, 4, -2, 0] } : {}}
@@ -227,34 +489,32 @@ export function Board({
             transformStyle: 'preserve-3d',
           }}
         >
-          {/* 보드 바탕 (두께감) */}
+          {/* 판: 나무 테두리 + 두께 + 그림자 */}
           <div
-            className="absolute inset-0 rounded-[1.4%]"
+            className="absolute inset-[-1.2%] rounded-[2.2%]"
             style={{
-              background: 'linear-gradient(135deg,#1e3a8a,#0f766e)',
-              boxShadow: tilt ? '0 10px 0 #0b1b4d, 0 18px 0 #08143a, 0 40px 60px rgba(0,0,0,.65)' : '0 20px 50px rgba(0,0,0,.6)',
-              border: '3px solid #0b0a1a',
+              background:
+                'repeating-linear-gradient(93deg, rgba(0,0,0,.06) 0 2px, transparent 2px 9px), repeating-linear-gradient(87deg, rgba(255,255,255,.05) 0 1px, transparent 1px 13px), linear-gradient(135deg,#9a5b2b,#6b3a17 55%,#7c4520)',
+              boxShadow: tilt
+                ? '0 6px 0 #4a2710, 0 12px 0 #3b1f0c, 0 14px 0 #2a1608, 0 46px 70px rgba(0,0,0,.7)'
+                : '0 24px 60px rgba(0,0,0,.65)',
+              border: '2px solid #2a1608',
             }}
           />
+          {/* 금색 안쪽 테 */}
+          <div className="absolute inset-[-0.35%] rounded-[1.4%]" style={{ boxShadow: 'inset 0 0 0 2px #e9c46a, 0 0 0 1px #2a1608', background: '#3b2412' }} />
           {/* 중앙 판 */}
           <div
-            className="absolute overflow-hidden"
+            className="absolute overflow-hidden rounded-[1%]"
             style={{
-              left: `${inner}%`,
-              top: `${inner}%`,
-              right: `${inner}%`,
-              bottom: `${inner}%`,
-              background: 'radial-gradient(circle at 50% 45%, #1d4ed8 0%, #1e3a8a 45%, #172554 100%)',
-              boxShadow: 'inset 0 0 40px rgba(0,0,0,.5)',
+              left: `${inner + 0.3}%`,
+              top: `${inner + 0.3}%`,
+              right: `${inner + 0.3}%`,
+              bottom: `${inner + 0.3}%`,
+              boxShadow: 'inset 0 0 0 2px #e9c46a, inset 0 0 40px rgba(0,0,0,.55)',
             }}
           >
-            <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full opacity-25">
-              <circle cx="50" cy="50" r="34" fill="none" stroke="#93c5fd" strokeWidth=".6" />
-              <ellipse cx="50" cy="50" rx="34" ry="12" fill="none" stroke="#93c5fd" strokeWidth=".5" />
-              <ellipse cx="50" cy="50" rx="12" ry="34" fill="none" stroke="#93c5fd" strokeWidth=".5" />
-              <path d="M30 38 q8 -6 14 0 t14 2 M26 56 q10 4 18 -2 t18 4 M40 70 q6 -4 12 0" fill="none" stroke="#86efac" strokeWidth="2.4" strokeLinecap="round" />
-              <path d="M16 50 h68 M50 16 v68" stroke="#93c5fd" strokeWidth=".3" />
-            </svg>
+            <CenterArt night={light.night} lite={lite} />
           </div>
           {TILES.map((t) => {
             const o = props[String(t.index)];
@@ -268,9 +528,61 @@ export function Board({
                 onClick={() => onTileClick(t.index)}
                 selectable={!!selectable?.(t.index)}
                 highlight={lastLanded === t.index}
+                pressed={pressed[t.index] != null}
+                mono={t.kind === 'city' && !!owner && mono[t.group!] === owner.id}
+                fund={t.kind === 'fundReceive' ? fund : 0}
+                lite={lite}
               />
             );
           })}
+
+          {/* 판 광택 */}
+          <div className="pointer-events-none absolute inset-0 rounded-[1.4%]" style={{ background: 'linear-gradient(125deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,0) 35%, rgba(255,255,255,0) 70%, rgba(255,255,255,.06) 100%)' }} />
+
+          {/* 지나간 길의 빛 자국 */}
+          <AnimatePresence>
+            {trail.map((tr) => {
+              const c = center3(tr.tile);
+              return (
+                <motion.div
+                  key={tr.id}
+                  className="pointer-events-none absolute z-[32] rounded-full"
+                  style={{ left: `${c.left}%`, top: `${c.top}%`, width: '2.4%', height: '2.4%', translate: '-50% -50%', background: tr.color, boxShadow: `0 0 12px 4px ${tr.color}` }}
+                  initial={{ opacity: 0.9, scale: 1.2 }}
+                  animate={{ opacity: 0, scale: 0.4 }}
+                  transition={{ duration: 1.25 }}
+                />
+              );
+            })}
+          </AnimatePresence>
+
+          {/* 도착 반짝이 */}
+          <AnimatePresence>
+            {land && (
+              <motion.div key={land.id} className="pointer-events-none absolute z-[33]" style={{ left: `${center3(land.tile).left}%`, top: `${center3(land.tile).top}%` }}>
+                <motion.div
+                  className="absolute rounded-full border-2 border-yellow-200"
+                  style={{ width: '4em', height: '4em', left: '-2em', top: '-2em' }}
+                  initial={{ scale: 0.2, opacity: 1 }}
+                  animate={{ scale: 1.6, opacity: 0 }}
+                  transition={{ duration: 0.7 }}
+                />
+                {Array.from({ length: 8 }).map((_, i) => {
+                  const a = (i / 8) * Math.PI * 2;
+                  return (
+                    <motion.span
+                      key={i}
+                      className="absolute block h-[0.45em] w-[0.45em] rounded-full bg-yellow-200"
+                      style={{ left: '-0.22em', top: '-0.22em', boxShadow: '0 0 6px #fde047' }}
+                      initial={{ x: 0, y: 0, opacity: 1 }}
+                      animate={{ x: Math.cos(a) * 34, y: Math.sin(a) * 34, opacity: 0 }}
+                      transition={{ duration: 0.65, ease: 'easeOut' }}
+                    />
+                  );
+                })}
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* 칸 효과 */}
           <AnimatePresence>
@@ -303,11 +615,6 @@ export function Board({
                       SOLD
                     </motion.div>
                   )}
-                  {f.kind === 'build' && (
-                    <motion.div initial={{ y: -20, scale: 0.4 }} animate={{ y: [-20, 0, -6, 0], scale: 1 }} transition={{ duration: 0.6 }} className="text-[1.8em]">
-                      🔨
-                    </motion.div>
-                  )}
                   {f.kind === 'toll' && (
                     <motion.div initial={{ scale: 0.3 }} animate={{ scale: [0.3, 1.3, 1] }} className="text-[1.8em]">
                       💸
@@ -322,6 +629,45 @@ export function Board({
               );
             })}
           </AnimatePresence>
+
+          {/* 시간대 조명 (말·건물보다 아래) */}
+          <motion.div
+            className="pointer-events-none absolute inset-[-1.2%] z-[34] rounded-[2.2%]"
+            animate={{ backgroundColor: light.color }}
+            transition={{ duration: 3 }}
+            style={{ mixBlendMode: 'multiply' }}
+          />
+
+          {/* 칸 위에 서 있는 입체 건물 */}
+          {Object.entries(props).flatMap(([k, o]) => {
+            const tile = Number(k);
+            const t = TILES[tile];
+            if (t.kind !== 'city' || (!o.villas && !o.building && !o.hotel)) return [];
+            const owner = players.find((p) => p.id === o.owner);
+            const color = owner?.color ?? '#94a3b8';
+            const items: { key: string; el: ReactNode }[] = o.hotel
+              ? [{ key: 'h', el: <Hotel3D color={color} size={bSize * 1.25} lit={light.night} /> }]
+              : o.building
+                ? [{ key: 'b', el: <Building3D color={color} size={bSize * 1.15} lit={light.night} /> }]
+                : Array.from({ length: o.villas }, (_, i) => ({ key: `v${i}`, el: <Villa3D color={color} size={bSize * 0.9} lit={light.night} /> }));
+            return items.map((it, i) => {
+              const s = buildSpot(tile, i, items.length);
+              return (
+                <div key={`${tile}-${it.key}`} className="pointer-events-none absolute z-[36]" style={{ left: `${s.left}%`, top: `${s.top}%`, transformStyle: 'preserve-3d' }}>
+                  <div style={{ transform: `translate(-50%, -88%) rotateX(${-tilt}deg)`, transformOrigin: '50% 100%' }}>
+                    <motion.div
+                      initial={{ scaleY: 0, opacity: 0 }}
+                      animate={{ scaleY: 1, opacity: 1 }}
+                      transition={{ type: 'spring', stiffness: 260, damping: 14 }}
+                      style={{ transformOrigin: '50% 100%', filter: 'drop-shadow(0 2px 2px rgba(0,0,0,.45))' }}
+                    >
+                      {it.el}
+                    </motion.div>
+                  </div>
+                </div>
+              );
+            });
+          })}
 
           {/* 펫: 말 옆·뒤에서 통통 뛰며 살짝 늦게 따라온다 (파산한 플레이어는 alive에서 빠지므로 함께 사라짐) */}
           {alive.map((p) => {
@@ -389,12 +735,18 @@ export function Board({
                 animate={{ left: `${spot.left}%`, top: `${spot.top}%` }}
                 transition={{ duration: dur, ease: a.mode === 'fly' ? [0.45, 0, 0.2, 1] : 'easeOut' }}
               >
+                {/* 바닥 그림자 */}
+                <div
+                  className="absolute rounded-[50%]"
+                  style={{ width: pieceSize * 0.8, height: pieceSize * 0.26, left: -pieceSize * 0.4, top: -pieceSize * 0.13, background: `radial-gradient(ellipse, ${p.color}99, transparent 70%)` }}
+                />
                 <div style={{ transform: `translate(-50%, -78%) rotateX(${-tilt}deg)${emotes?.[p.id] ? ' translateZ(40px)' : ''}`, transformOrigin: '50% 100%' }}>
                   <motion.div
                     key={a.step}
                     initial={{ y: 0 }}
-                    animate={a.mode === 'fly' ? { y: [0, -pieceSize * 1.6, 0], scale: [1, 1.35, 1] } : a.mode === 'none' ? {} : { y: [0, -pieceSize * 0.45, 0] }}
+                    animate={a.mode === 'fly' ? { y: [0, -pieceSize * 1.6, 0], scale: [1, 1.35, 1] } : a.mode === 'none' ? {} : { y: [0, -pieceSize * 0.45, 0], scaleY: [1, 1.08, 0.9, 1] }}
                     transition={{ duration: dur, ease: 'easeOut' }}
+                    style={{ transformOrigin: '50% 100%' }}
                   >
                     {isCur && (
                       <motion.div
@@ -430,6 +782,7 @@ export function Board({
           })}
         </div>
       </motion.div>
+      </div>
 
       {/* 중앙 UI (회전하지 않는 오버레이) */}
       <div className="pointer-events-none absolute z-[60] flex items-center justify-center" style={{ left: `${inner + 1.5}%`, right: `${inner + 1.5}%`, top: `${inner + (tilt ? 0 : 1.5)}%`, bottom: `${inner + (tilt ? 4 : 1.5)}%` }}>

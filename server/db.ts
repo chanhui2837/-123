@@ -13,6 +13,7 @@ export interface UserSettings {
   showCustomPieces: boolean;
   /** 게임 속 내 색 (null이면 자동) */
   color?: string | null;
+  boardFx?: boolean;
 }
 
 export interface UserDoc {
@@ -81,6 +82,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   animSpeed: 1,
   showCustomPieces: true,
   color: null,
+  boardFx: true,
 };
 
 export interface Repo {

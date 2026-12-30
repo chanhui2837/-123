@@ -116,6 +116,14 @@ export default function GamePage({ gameId }: { gameId: string }) {
   const [emotes, setEmotes] = useState<Record<string, { emoji: string; id: number }>>({});
   const [emoteCd, setEmoteCd] = useState(false);
   const finalShown = useRef(false);
+  // 카메라: 움직이는 말·결정적 순간 쪽으로 살짝 다가감
+  const [focus, setFocus] = useState<{ tile: number; zoom: number } | null>(null);
+  const focusTimer = useRef<number | undefined>(undefined);
+  const camera = useCallback((tile: number, zoom: number, holdMs: number) => {
+    window.clearTimeout(focusTimer.current);
+    setFocus({ tile, zoom });
+    focusTimer.current = window.setTimeout(() => setFocus(null), holdMs);
+  }, []);
   const [card, setCard] = useState<number | null>(null);
   const [bankruptFx, setBankruptFx] = useState<string | null>(null);
   const [coins, setCoins] = useState(0);
@@ -227,6 +235,7 @@ export default function GamePage({ gameId }: { gameId: string }) {
         case 'move': {
           if (e.mode === 'walk' || e.mode === 'back') {
             for (const pos of e.path) {
+              camera(pos, 1.06, 900);
               setAnim((a) => ({ ...a, [e.player]: { pos, step: (a[e.player]?.step ?? 0) + 1, mode: e.mode } }));
               sound.play('step');
               await wait(185);
@@ -275,6 +284,7 @@ export default function GamePage({ gameId }: { gameId: string }) {
           sound.play('build');
           const label = { villa: '별장', building: '빌딩', hotel: '호텔' }[e.kind];
           if (e.kind === 'hotel') {
+            camera(e.tile, 1.22, 1600);
             sound.play('firework');
             setBurst({ kind: 'firework', id: idc.current++ });
             banner({ text: '🏨 호텔 완공!', sub: `${TILES[e.tile].name} · ${nameOf(st, e.player)}`, tone: 'gold', big: true }, 1500);
@@ -288,6 +298,7 @@ export default function GamePage({ gameId }: { gameId: string }) {
         case 'toll': {
           addFx({ tile: e.tile, kind: 'toll', color: '#f43f5e' }, 1200);
           if (e.amount >= 2000) {
+            camera(e.tile, 1.22, 1900);
             // 잭팟 통행료: 화면이 어두워지고 동전이 쏟아진다
             sound.play('jackpot');
             setShake((s) => s + 2);
@@ -1008,6 +1019,10 @@ export default function GamePage({ gameId }: { gameId: string }) {
               shake={shake}
               lastLanded={lastLanded}
               emotes={emotes}
+              progress={progress}
+              fund={displayState.fund}
+              lite={me?.settings?.boardFx === false}
+              focus={focus}
             />
           </div>
           <AnimatePresence>

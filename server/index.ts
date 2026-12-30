@@ -315,6 +315,7 @@ async function main() {
         animSpeed: clamp(s.animSpeed, 1, 0.5, 2),
         showCustomPieces: s.showCustomPieces !== false,
         color: isColorId(s.color) ? s.color : null,
+        boardFx: s.boardFx !== false,
       };
     }
     if (b.tutorialDone !== undefined) set.tutorialDone = !!b.tutorialDone;

@@ -175,3 +175,88 @@ input[type='range'] {
   background-size: 200% 100%;
   animation: shimmer 2.4s linear infinite;
 }
+
+/* ---------------- 게임판 연출 ---------------- */
+@keyframes sway {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+.board-sway {
+  animation: sway 3.2s ease-in-out infinite;
+  transform-origin: 50% 85%;
+}
+@keyframes bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8%);
+  }
+}
+.board-bob {
+  animation: bob 1.6s ease-in-out infinite;
+}
+@keyframes wave-x {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+.board-wave {
+  animation: wave-x 3s linear infinite;
+}
+@keyframes glint {
+  0%,
+  70% {
+    background-position: -150% 0;
+  }
+  100% {
+    background-position: 250% 0;
+  }
+}
+.board-glint {
+  background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.75) 50%, transparent 65%);
+  background-size: 200% 100%;
+  animation: glint 3.6s ease-in-out infinite;
+}
+@keyframes mono-glow {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.board-mono {
+  animation: mono-glow 1.8s ease-in-out infinite;
+}
+@keyframes drift {
+  from {
+    transform: translateX(-30%);
+  }
+  to {
+    transform: translateX(130%);
+  }
+}
+.board-cloud {
+  animation: drift linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .board-sway,
+  .board-bob,
+  .board-wave,
+  .board-glint,
+  .board-mono,
+  .board-cloud {
+    animation: none;
+  }
+}

@@ -9,6 +9,8 @@ export interface UserSettings {
   animSpeed: number;
   showCustomPieces: boolean;
   color?: string | null;
+  /** 게임판 연출(구름·비행기·물결·빛 자국·카메라) */
+  boardFx?: boolean;
 }
 
 export interface Me {

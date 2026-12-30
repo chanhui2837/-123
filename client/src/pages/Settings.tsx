@@ -96,6 +96,8 @@ export function SettingsForm({ compact }: { compact?: boolean }) {
             게임에서 내 말 그림자·내 땅·프로필 테두리에 쓰이는 색이에요. 같은 색을 고른 사람끼리 만나면 <b>나중에 들어온 사람</b>이 남는 다른 색으로 바뀌어요. 새 게임부터 적용돼요.
           </p>
         </div>
+        <Toggle label="게임판 연출 효과" value={s.boardFx !== false} onChange={(v) => setS({ ...s, boardFx: v })} />
+        <p className="text-xs text-white/40">구름·비행기·파도·반짝임·지나간 길 빛 자국·카메라 확대를 켜고 끕니다. 화면이 정신없거나 기기가 느리면 꺼 보세요.</p>
         <Toggle label="다른 플레이어가 그린 말 표시" value={s.showCustomPieces} onChange={(v) => setS({ ...s, showCustomPieces: v })} />
         <p className="text-xs text-white/40">끄면 다른 사람이 직접 그린 말 대신 기본 말(신사 모자)로 보입니다. 불쾌한 그림을 보고 싶지 않을 때 사용하세요.</p>
       </div>
