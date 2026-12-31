@@ -4,6 +4,91 @@ import { COLOR_CHOICES } from '@shared/colors';
 import { useApp } from '../store';
 import { PageShell, Toggle, useToast } from '../components/ui';
 import { sound } from '../sound';
+import { GFX_ITEMS, PRESETS, TIER_NAME, detectTier, loadGfx, measureFps, resolveGfx, saveAutoTier, saveGfx, type GfxPreset, type GfxSettings } from '../graphics';
+
+/** 그래픽 설정 (이 기기에만 저장) */
+export function GraphicsPanel() {
+  const { me } = useApp();
+  const toast = useToast();
+  const [g, setG] = useState<GfxSettings>(loadGfx);
+  const [testing, setTesting] = useState<number | null>(null);
+  const r = resolveGfx(me?.settings);
+  const update = (n: GfxSettings) => {
+    setG(n);
+    saveGfx(n);
+  };
+  const presets: [GfxPreset, string, string][] = [
+    ['auto', '자동', `이 기기: ${TIER_NAME[r.preset === 'auto' ? r.tier : detectTier()]}`],
+    ['low', '낮음', '가장 가볍게'],
+    ['medium', '보통', '적당히'],
+    ['high', '높음', '최고 품질'],
+  ];
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-4 gap-1.5">
+        {presets.map(([k, label, sub]) => (
+          <button
+            key={k}
+            type="button"
+            className={`rounded-xl px-1 py-2 text-center ${g.preset === k ? 'bg-gold-500 text-ink-950' : 'bg-white/5 text-white/80 hover:bg-white/10'}`}
+            onClick={() => {
+              sound.play('click');
+              update({ preset: k, custom: {} });
+            }}
+          >
+            <div className="text-sm font-bold">{label}</div>
+            <div className={`text-[10px] ${g.preset === k ? 'text-ink-950/70' : 'text-white/40'}`}>{sub}</div>
+          </button>
+        ))}
+      </div>
+      <div className="space-y-1">
+        {GFX_ITEMS.map((it) => (
+          <div key={it.key}>
+            <Toggle
+              label={it.label}
+              value={r.flags[it.key]}
+              onChange={(v) => {
+                const base = PRESETS[r.tier][it.key];
+                const custom = { ...(g.custom ?? {}) };
+                if (v === base) delete custom[it.key];
+                else custom[it.key] = v;
+                update({ ...g, custom });
+              }}
+            />
+            <p className="-mt-1 pb-1 pl-1 text-[11px] text-white/40">{it.desc}</p>
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className="btn-ghost px-3 py-1.5 text-xs"
+          disabled={testing === -1}
+          onClick={async () => {
+            setTesting(-1);
+            const fps = await measureFps(2500);
+            setTesting(fps == null ? null : Math.round(fps));
+            if (fps != null && g.preset === 'auto') {
+              const t = fps < 30 ? 'low' : fps < 50 ? 'medium' : 'high';
+              saveAutoTier(t);
+              update({ ...g });
+              toast({ kind: 'info', text: `측정 결과 ${Math.round(fps)}fps → 자동 그래픽을 '${TIER_NAME[t]}'(으)로 맞췄어요.` });
+            }
+          }}
+        >
+          {testing === -1 ? '측정 중…' : '⏱️ 이 기기 성능 측정'}
+        </button>
+        {testing != null && testing >= 0 && <span className="self-center text-xs text-white/60">{testing} fps</span>}
+        {Object.keys(g.custom ?? {}).length > 0 && (
+          <button type="button" className="btn-ghost px-3 py-1.5 text-xs" onClick={() => update({ preset: g.preset, custom: {} })}>
+            ↺ 항목 설정 초기화
+          </button>
+        )}
+      </div>
+      <p className="text-[11px] text-white/40">그래픽 설정은 이 기기에만 저장돼요. 휴대폰은 낮게, 컴퓨터는 높게 따로 쓸 수 있어요. 「자동」이면 게임 중 화면이 버벅일 때 알아서 한 단계씩 낮춰요.</p>
+    </div>
+  );
+}
 
 export function SettingsForm({ compact }: { compact?: boolean }) {
   const { me, setMe } = useApp();
@@ -57,6 +142,10 @@ export function SettingsForm({ compact }: { compact?: boolean }) {
         {slider('bgm', '배경음악 음량', !s.bgmOn)}
       </div>
       <div className="panel space-y-4 p-5">
+        <div className="font-display text-xl text-gold-300">🖥️ 그래픽</div>
+        <GraphicsPanel />
+      </div>
+      <div className="panel space-y-4 p-5">
         <div className="font-display text-xl text-gold-300">🎮 게임</div>
         <div>
           <div className="mb-1.5 text-sm font-medium">애니메이션 속도</div>
@@ -96,8 +185,6 @@ export function SettingsForm({ compact }: { compact?: boolean }) {
             게임에서 내 말 그림자·내 땅·프로필 테두리에 쓰이는 색이에요. 같은 색을 고른 사람끼리 만나면 <b>나중에 들어온 사람</b>이 남는 다른 색으로 바뀌어요. 새 게임부터 적용돼요.
           </p>
         </div>
-        <Toggle label="게임판 연출 효과" value={s.boardFx !== false} onChange={(v) => setS({ ...s, boardFx: v })} />
-        <p className="text-xs text-white/40">구름·비행기·파도·반짝임·지나간 길 빛 자국·카메라 확대를 켜고 끕니다. 화면이 정신없거나 기기가 느리면 꺼 보세요.</p>
         <Toggle label="다른 플레이어가 그린 말 표시" value={s.showCustomPieces} onChange={(v) => setS({ ...s, showCustomPieces: v })} />
         <p className="text-xs text-white/40">끄면 다른 사람이 직접 그린 말 대신 기본 말(신사 모자)로 보입니다. 불쾌한 그림을 보고 싶지 않을 때 사용하세요.</p>
       </div>

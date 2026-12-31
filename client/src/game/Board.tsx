@@ -370,6 +370,9 @@ export function Board({
   fund = 0,
   lite = false,
   focus = null,
+  particles = true,
+  shadows = true,
+  idle = true,
 }: {
   props: Record<string, Ownership>;
   players: PlayerState[];
@@ -392,6 +395,12 @@ export function Board({
   lite?: boolean;
   /** 카메라: 이 칸 쪽으로 살짝 다가감 */
   focus?: { tile: number; zoom: number } | null;
+  /** 파티클 (빛 자국·도착 반짝이) */
+  particles?: boolean;
+  /** 그림자·광택·조명 합성 */
+  shadows?: boolean;
+  /** 상시 애니메이션 (펫 통통·차례 화살표) */
+  idle?: boolean;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [px, setPx] = useState(600);
@@ -439,7 +448,7 @@ export function Board({
       const id = ++tid.current;
       setPressed((m) => ({ ...m, [pos]: id }));
       setTimeout(() => setPressed((m) => (m[pos] === id ? Object.fromEntries(Object.entries(m).filter(([k]) => Number(k) !== pos)) : m)), 180);
-      if (!lite) {
+      if (particles) {
         setTrail((t) => [...t.slice(-24), { id, tile: pos, color: p.color }]);
         setTimeout(() => setTrail((t) => t.filter((x) => x.id !== id)), 1300);
       }
@@ -449,12 +458,12 @@ export function Board({
   // 도착한 칸에 반짝이 터짐
   const [land, setLand] = useState<{ id: number; tile: number } | null>(null);
   useEffect(() => {
-    if (lastLanded == null || lite) return;
+    if (lastLanded == null || !particles) return;
     const id = ++tid.current;
     setLand({ id, tile: lastLanded });
     const t = setTimeout(() => setLand((l) => (l?.id === id ? null : l)), 900);
     return () => clearTimeout(t);
-  }, [lastLanded, lite]);
+  }, [lastLanded, particles]);
 
   const inner = (CORNER / TOTAL) * 100;
   const center3 = (tile: number) => {
@@ -496,8 +505,10 @@ export function Board({
               background:
                 'repeating-linear-gradient(93deg, rgba(0,0,0,.06) 0 2px, transparent 2px 9px), repeating-linear-gradient(87deg, rgba(255,255,255,.05) 0 1px, transparent 1px 13px), linear-gradient(135deg,#9a5b2b,#6b3a17 55%,#7c4520)',
               boxShadow: tilt
-                ? '0 6px 0 #4a2710, 0 12px 0 #3b1f0c, 0 14px 0 #2a1608, 0 46px 70px rgba(0,0,0,.7)'
-                : '0 24px 60px rgba(0,0,0,.65)',
+                ? `0 6px 0 #4a2710, 0 12px 0 #3b1f0c, 0 14px 0 #2a1608${shadows ? ', 0 46px 70px rgba(0,0,0,.7)' : ''}`
+                : shadows
+                  ? '0 24px 60px rgba(0,0,0,.65)'
+                  : '0 6px 0 #2a1608',
               border: '2px solid #2a1608',
             }}
           />
@@ -537,7 +548,7 @@ export function Board({
           })}
 
           {/* 판 광택 */}
-          <div className="pointer-events-none absolute inset-0 rounded-[1.4%]" style={{ background: 'linear-gradient(125deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,0) 35%, rgba(255,255,255,0) 70%, rgba(255,255,255,.06) 100%)' }} />
+          {shadows && <div className="pointer-events-none absolute inset-0 rounded-[1.4%]" style={{ background: 'linear-gradient(125deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,0) 35%, rgba(255,255,255,0) 70%, rgba(255,255,255,.06) 100%)' }} />}
 
           {/* 지나간 길의 빛 자국 */}
           <AnimatePresence>
@@ -631,12 +642,12 @@ export function Board({
           </AnimatePresence>
 
           {/* 시간대 조명 (말·건물보다 아래) */}
-          <motion.div
-            className="pointer-events-none absolute inset-[-1.2%] z-[34] rounded-[2.2%]"
-            animate={{ backgroundColor: light.color }}
-            transition={{ duration: 3 }}
-            style={{ mixBlendMode: 'multiply' }}
-          />
+          {light.color !== 'rgba(255,255,255,0)' && (
+            <div
+              className="pointer-events-none absolute inset-[-1.2%] z-[34] rounded-[2.2%] transition-colors duration-[3000ms]"
+              style={shadows ? { backgroundColor: light.color, mixBlendMode: 'multiply' } : { backgroundColor: light.color.replace(/,([\d.]+)\)$/, (_, a) => `,${(Number(a) * 0.55).toFixed(2)})`) }}
+            />
+          )}
 
           {/* 칸 위에 서 있는 입체 건물 */}
           {Object.entries(props).flatMap(([k, o]) => {
@@ -659,7 +670,7 @@ export function Board({
                       initial={{ scaleY: 0, opacity: 0 }}
                       animate={{ scaleY: 1, opacity: 1 }}
                       transition={{ type: 'spring', stiffness: 260, damping: 14 }}
-                      style={{ transformOrigin: '50% 100%', filter: 'drop-shadow(0 2px 2px rgba(0,0,0,.45))' }}
+                      style={{ transformOrigin: '50% 100%', filter: shadows ? 'drop-shadow(0 2px 2px rgba(0,0,0,.45))' : undefined }}
                     >
                       {it.el}
                     </motion.div>
@@ -706,10 +717,10 @@ export function Board({
                       fontSize: petSize * 0.72,
                       lineHeight: 1,
                       background: 'radial-gradient(circle, rgba(255,255,255,.95) 0%, rgba(255,255,255,.7) 55%, rgba(255,255,255,0) 78%)',
-                      filter: 'drop-shadow(0 2px 2px rgba(0,0,0,.55))',
+                      filter: shadows ? 'drop-shadow(0 2px 2px rgba(0,0,0,.55))' : undefined,
                     }}
-                    animate={{ y: [0, -petSize * 0.32, 0], rotate: [-7, 7, -7] }}
-                    transition={{ duration: 0.75, repeat: Infinity, ease: 'easeInOut' }}
+                    animate={idle ? { y: [0, -petSize * 0.32, 0], rotate: [-7, 7, -7] } : { y: 0, rotate: 0 }}
+                    transition={idle ? { duration: 0.75, repeat: Infinity, ease: 'easeInOut' } : { duration: 0.2 }}
                   >
                     <span style={{ display: 'block' }}>{pet.emoji}</span>
                   </motion.div>
@@ -736,10 +747,10 @@ export function Board({
                 transition={{ duration: dur, ease: a.mode === 'fly' ? [0.45, 0, 0.2, 1] : 'easeOut' }}
               >
                 {/* 바닥 그림자 */}
-                <div
+                {shadows && <div
                   className="absolute rounded-[50%]"
                   style={{ width: pieceSize * 0.8, height: pieceSize * 0.26, left: -pieceSize * 0.4, top: -pieceSize * 0.13, background: `radial-gradient(ellipse, ${p.color}99, transparent 70%)` }}
-                />
+                />}
                 <div style={{ transform: `translate(-50%, -78%) rotateX(${-tilt}deg)${emotes?.[p.id] ? ' translateZ(40px)' : ''}`, transformOrigin: '50% 100%' }}>
                   <motion.div
                     key={a.step}
@@ -751,9 +762,9 @@ export function Board({
                     {isCur && (
                       <motion.div
                         className="absolute left-1/2 -top-[38%] -translate-x-1/2 text-[1.3em]"
-                        animate={{ y: [0, -5, 0] }}
-                        transition={{ repeat: Infinity, duration: 0.9 }}
-                        style={{ color: p.color, filter: 'drop-shadow(0 2px 2px rgba(0,0,0,.6))' }}
+                        animate={idle ? { y: [0, -5, 0] } : { y: 0 }}
+                        transition={idle ? { repeat: Infinity, duration: 0.9 } : { duration: 0.2 }}
+                        style={{ color: p.color, filter: shadows ? 'drop-shadow(0 2px 2px rgba(0,0,0,.6))' : undefined, textShadow: shadows ? undefined : '0 1px 0 #000' }}
                       >
                         ▼
                       </motion.div>

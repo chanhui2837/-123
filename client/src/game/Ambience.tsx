@@ -27,7 +27,7 @@ export function skyName(progress: number) {
 }
 
 /** 보드 뒤에 깔리는 분위기 층: 하늘색, 별, 흘러가는 구름, 막판 붉은 빛 */
-export function Ambience({ progress, tension }: { progress: number; tension: boolean }) {
+export function Ambience({ progress, tension, idle = true, shadows = true }: { progress: number; tension: boolean; idle?: boolean; shadows?: boolean }) {
   const sky = skyAt(progress);
   const night = progress > 0.75;
   const stars = useMemo(() => Array.from({ length: 46 }, (_, i) => ({ x: (i * 37.7) % 100, y: (i * 53.3) % 60, s: 1 + (i % 3), d: 2 + (i % 5) })), []);
@@ -45,17 +45,18 @@ export function Ambience({ progress, tension }: { progress: number; tension: boo
             key={i}
             className="absolute rounded-full bg-white"
             style={{ left: `${st.x}%`, top: `${st.y}%`, width: st.s, height: st.s }}
-            animate={{ opacity: [0.2, 1, 0.2] }}
-            transition={{ duration: st.d, repeat: Infinity, delay: i * 0.13 }}
+            animate={idle ? { opacity: [0.2, 1, 0.2] } : { opacity: 0.7 }}
+            transition={idle ? { duration: st.d, repeat: Infinity, delay: i * 0.13 } : { duration: 0.3 }}
           />
         ))}
       </motion.div>
       {/* 구름 (낮에) */}
       {!night &&
+        idle &&
         [0, 1, 2].map((i) => (
           <motion.div
             key={i}
-            className="absolute rounded-full bg-white/10 blur-2xl"
+            className={`absolute rounded-full ${shadows ? 'bg-white/10 blur-2xl' : 'bg-white/5'}`}
             style={{ top: `${10 + i * 22}%`, width: 260 + i * 80, height: 70 + i * 20 }}
             initial={{ x: '-30vw' }}
             animate={{ x: '120vw' }}
@@ -67,8 +68,8 @@ export function Ambience({ progress, tension }: { progress: number; tension: boo
         <motion.div
           className="absolute inset-0"
           style={{ boxShadow: 'inset 0 0 160px 40px rgba(220,38,38,.45)' }}
-          animate={{ opacity: [0.35, 0.85, 0.35] }}
-          transition={{ duration: 1.1, repeat: Infinity }}
+          animate={idle ? { opacity: [0.35, 0.85, 0.35] } : { opacity: 0.6 }}
+          transition={idle ? { duration: 1.1, repeat: Infinity } : { duration: 0.3 }}
         />
       )}
     </div>

@@ -10,6 +10,7 @@ import { Board, type PieceAnim, type TileFx } from './Board';
 import { DicePair } from './Dice';
 import { ItemHand, ItemModal } from './Items';
 import { Ambience, Burst, skyName } from './Ambience';
+import { TIER_NAME, lowerTier, measureFps, resolveGfx, saveAutoTier } from '../graphics';
 import { computeAwards } from '@shared/awards';
 import { EMOTES } from '@shared/board';
 import { ITEMS } from '@shared/items';
@@ -134,7 +135,24 @@ export default function GamePage({ gameId }: { gameId: string }) {
   const [showSettings, setShowSettings] = useState(false);
   const [showResult, setShowResult] = useState(false);
   const [spacePick, setSpacePick] = useState<number | null>(null);
-  const [tilt, setTilt] = useState(() => (localStorage.getItem('wm_tilt') === '0' ? 0 : 24));
+  // 그래픽 설정 (자동이면 렉 감지 시 한 단계씩 낮춤)
+  const [gfxRev, setGfxRev] = useState(0);
+  const gfx = useMemo(() => resolveGfx(me?.settings), [me?.settings, gfxRev]);
+  useEffect(() => {
+    const on = () => {
+      setGfxRev((x) => x + 1);
+      setTilt(resolveGfx(null).flags.tilt ? 24 : 0);
+    };
+    window.addEventListener('wm-gfx', on);
+    return () => window.removeEventListener('wm-gfx', on);
+  }, []);
+  const G = gfx.flags;
+  const [tilt, setTilt] = useState(() => {
+    const v = localStorage.getItem('wm_tilt');
+    if (v === '0') return 0;
+    if (v === '24') return 24;
+    return resolveGfx(me?.settings).flags.tilt ? 24 : 0;
+  });
   const [lastLanded, setLastLanded] = useState<number | null>(null);
   const [leaveAsk, setLeaveAsk] = useState(false);
   const [showBuild, setShowBuild] = useState(false);
@@ -605,6 +623,38 @@ export default function GamePage({ gameId }: { gameId: string }) {
     };
   }, [myTurn]);
 
+  // 렉 감지: 게임 화면에서 프레임을 재 보고, 자동 모드면 그래픽을 한 단계 낮춤
+  const lagChecks = useRef(0);
+  const gameOn = !!st && st.status === 'playing';
+  useEffect(() => {
+    if (!gameOn) return;
+    let stop = false;
+    const run = async () => {
+      while (!stop && lagChecks.current < 3) {
+        await new Promise((r) => setTimeout(r, lagChecks.current === 0 ? 5000 : 12000));
+        if (stop) return;
+        const fps = await measureFps(3000);
+        if (stop || fps == null) continue;
+        lagChecks.current++;
+        if (fps >= 38) continue;
+        if (gfx.preset === 'auto') {
+          const next = lowerTier(gfx.tier);
+          if (!next) return;
+          saveAutoTier(next);
+          setGfxRev((x) => x + 1);
+          toast({ kind: 'info', text: `🖥️ 화면이 버벅여서 그래픽을 '${TIER_NAME[next]}'(으)로 낮췄어요. 설정 → 그래픽에서 바꿀 수 있어요.` });
+        } else {
+          if (gfx.tier !== 'low') toast({ kind: 'info', text: '🖥️ 화면이 버벅이면 설정 → 그래픽에서 품질을 낮추거나 "자동"으로 바꿔 보세요.' });
+          return;
+        }
+      }
+    };
+    run();
+    return () => {
+      stop = true;
+    };
+  }, [gameOn, gfx.preset, gfx.tier]);
+
   const sendEmote = (emoji: string) => {
     if (emoteCd) return;
     setEmoteCd(true);
@@ -940,8 +990,8 @@ export default function GamePage({ gameId }: { gameId: string }) {
 
   return (
     <div className="app-bg relative isolate min-h-full overflow-x-hidden">
-      <Ambience progress={progress} tension={tension} />
-      {burst && <Burst key={burst.id} kind={burst.kind} onDone={endBurst} />}
+      {G.ambience && <Ambience progress={progress} tension={tension} idle={G.idle} shadows={G.shadows} />}
+      {burst && G.particles && <Burst key={burst.id} kind={burst.kind} onDone={endBurst} />}
       {/* 상단 바 */}
       <div className="sticky top-0 z-40 flex items-center gap-2 border-b border-white/10 bg-ink-950/80 px-3 py-2 backdrop-blur">
         <button className="btn-ghost px-3 py-1.5 text-sm" onClick={() => (st.status === 'finished' ? go({ name: 'lobby' }) : setLeaveAsk(true))}>
@@ -1021,8 +1071,11 @@ export default function GamePage({ gameId }: { gameId: string }) {
               emotes={emotes}
               progress={progress}
               fund={displayState.fund}
-              lite={me?.settings?.boardFx === false}
-              focus={focus}
+              lite={!G.boardFx}
+              focus={G.boardFx ? focus : null}
+              particles={G.particles}
+              shadows={G.shadows}
+              idle={G.idle}
             />
           </div>
           <AnimatePresence>
@@ -1126,7 +1179,7 @@ export default function GamePage({ gameId }: { gameId: string }) {
               </motion.div>
             )}
           </AnimatePresence>
-          <AnimatePresence>{coins > 0 && <motion.div key={coins} className="pointer-events-none absolute inset-0 z-[66]" initial={{ opacity: 1 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><CoinBurst /></motion.div>}</AnimatePresence>
+          <AnimatePresence>{coins > 0 && G.particles && <motion.div key={coins} className="pointer-events-none absolute inset-0 z-[66]" initial={{ opacity: 1 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><CoinBurst /></motion.div>}</AnimatePresence>
         </div>
         <div className="h-[460px] lg:h-[calc(100vh-90px)] lg:sticky lg:top-[60px]">
           <SideTabs
